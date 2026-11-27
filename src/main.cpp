@@ -9,7 +9,8 @@
 //   csTimerShell.exe --dev                -> 启动后打开 DevTools
 //   csTimerShell.exe --doc=index.html     -> 指定首页文件名
 //
-// 键位：F12 打开 DevTools，Ctrl+F5 重载（改完源码后刷新即可生效）
+// 键位：F12 开 DevTools；Ctrl+T 切换窗口置顶；F5 / Ctrl+F5 重载页面
+// 窗口位置、尺寸、最大化、置顶状态记在 window.ini
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -23,6 +24,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cwchar>
 #include <filesystem>
 #include <string>
 
@@ -31,15 +33,17 @@ using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 
 static const wchar_t* kVirtualHost = L"cstimer.local";
+static const int kDefaultW = 1040;
+static const int kDefaultH = 720;
 
 static ComPtr<ICoreWebView2Controller> g_controller;
 static ComPtr<ICoreWebView2> g_webview;
 static HWND g_hwnd = nullptr;
 static std::wstring g_exeDir;
-static std::wstring g_rootDir;       // 被挂载的源码目录
-static std::wstring g_startUrl;      // 最终要导航到的地址
-static std::wstring g_remoteUrl;     // --url 指定时走远程，不挂载本地目录
+static std::wstring g_rootDir;    // 被挂载的源码目录
+static std::wstring g_startUrl;   // 最终要导航到的地址
 static bool g_openDevToolsWhenReady = false;
+static bool g_topmost = false;
 
 // ---------------- 日志 ----------------
 static void Log(const char* fmt, ...) {
@@ -55,6 +59,76 @@ static void Log(const char* fmt, ...) {
     fprintf(f, "\n");
     va_end(args);
     fclose(f);
+}
+
+// ---------------- 窗口状态存取 ----------------
+struct WindowState {
+    int x = 0, y = 0, w = kDefaultW, h = kDefaultH;
+    bool maximized = false;
+    bool topmost = false;
+    bool valid = false;
+};
+
+static std::wstring StatePath() { return g_exeDir + L"\\window.ini"; }
+
+static WindowState LoadState() {
+    WindowState st;
+    FILE* f = _wfopen(StatePath().c_str(), L"r");
+    if (!f) return st;
+    char line[128];
+    while (fgets(line, sizeof(line), f)) {
+        int xi = 0, yi = 0, wi = 0, hi = 0, mi = 0, ti = 0;
+        if (sscanf(line, "x=%d", &xi) == 1) { st.x = xi; continue; }
+        if (sscanf(line, "y=%d", &yi) == 1) { st.y = yi; continue; }
+        if (sscanf(line, "w=%d", &wi) == 1) { st.w = wi; continue; }
+        if (sscanf(line, "h=%d", &hi) == 1) { st.h = hi; continue; }
+        if (sscanf(line, "maximized=%d", &mi) == 1) { st.maximized = mi != 0; continue; }
+        if (sscanf(line, "topmost=%d", &ti) == 1) { st.topmost = ti != 0; continue; }
+    }
+    fclose(f);
+
+    // 位置合法性：窗口必须和主屏工作区有足够交集，否则回退到居中
+    MONITORINFO mi{};
+    mi.rcWork = RECT{ 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    RECT probe{ st.x, st.y, st.x + st.w, st.y + st.h };
+    RECT inter{ 0, 0, 0, 0 };
+    if (!IntersectRect(&inter, &probe, &mi.rcWork) ||
+        (inter.right - inter.left) < 200 || (inter.bottom - inter.top) < 150) {
+        return st; // valid 仍为 false，交给调用方居中
+    }
+    if (st.w < 520) st.w = 520;
+    if (st.h < 420) st.h = 420;
+    st.valid = true;
+    return st;
+}
+
+static void SaveState(HWND hwnd, bool topmost) {
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(wp);
+    if (!GetWindowPlacement(hwnd, &wp)) return;
+
+    bool maxed = (wp.showCmd == SW_SHOWMAXIMIZED);
+    RECT rc = maxed ? wp.rcNormalPosition : wp.rcNormalPosition;
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+
+    FILE* f = _wfopen(StatePath().c_str(), L"w");
+    if (!f) return;
+    fprintf(f, "x=%d\ny=%d\nw=%d\nh=%d\nmaximized=%d\ntopmost=%d\n",
+            rc.left, rc.top, w, h, maxed ? 1 : 0, topmost ? 1 : 0);
+    fclose(f);
+}
+
+static void ApplyTopmost(bool on) {
+    g_topmost = on;
+    if (!g_hwnd) return;
+    SetWindowPos(g_hwnd, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static void ToggleTopmost() {
+    ApplyTopmost(!g_topmost);
+    Log("置顶: %s", g_topmost ? "on" : "off");
 }
 
 // ---------------- 参数 ----------------
@@ -119,12 +193,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_controller) g_controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         return 0;
 
-    case WM_KEYDOWN:
-        if (wp == VK_F12 && g_webview) {
-            g_webview->OpenDevToolsWindow();
-            return 0;
-        }
-        break;
+    case WM_CLOSE:
+        SaveState(hwnd, g_topmost);
+        return DefWindowProcW(hwnd, msg, wp, lp);
 
     case WM_DESTROY:
         if (g_controller) {
@@ -138,7 +209,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-static void CreateMainWindow() {
+static void CreateMainWindow(const WindowState& st) {
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -147,21 +218,42 @@ static void CreateMainWindow() {
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = CreateSolidBrush(RGB(24, 26, 31));
     wc.lpszClassName = L"CsTimerShellWindow";
+
+    HICON icon = static_cast<HICON>(
+        LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 0, 0,
+                   LR_DEFAULTSIZE | LR_SHARED));
+    wc.hIcon = icon;
+    wc.hIconSm = icon;
     RegisterClassExW(&wc);
 
-    int w = 1040, h = 720;
-    int sw = GetSystemMetrics(SM_CXSCREEN);
-    int sh = GetSystemMetrics(SM_CYSCREEN);
-    int x = (sw - w) / 2, y = (sh - h) / 2;
+    int w = st.w, h = st.h;
+    int x = st.x, y = st.y;
+    if (!st.valid) {
+        w = kDefaultW;
+        h = kDefaultH;
+        x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
+        y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+    }
 
     g_hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"csTimer",
+        st.topmost ? WS_EX_TOPMOST : 0,
+        wc.lpszClassName, L"csTimer",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         x, y, w, h, nullptr, nullptr, wc.hInstance, nullptr);
 
     if (!g_hwnd) {
         Log("CreateWindowExW 失败: %lu", GetLastError());
         MessageBoxW(nullptr, L"创建窗口失败。", L"csTimer", MB_ICONERROR);
+        return;
+    }
+
+    if (icon) {
+        SendMessageW(g_hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon));
+        SendMessageW(g_hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon));
+    }
+
+    if (st.valid && st.maximized) {
+        ShowWindow(g_hwnd, SW_SHOWMAXIMIZED);
     }
 }
 
@@ -213,6 +305,30 @@ static HRESULT InitWebView() {
                                 ctrl2->put_DefaultBackgroundColor(bg);
                             }
 
+                            // 焦点在页面里时，F12 / Ctrl+T 由这里截获
+                            ComPtr<ICoreWebView2AcceleratorKeyPressedEventHandler> accel =
+                                Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
+                                    [](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT {
+                                        COREWEBVIEW2_KEY_EVENT_KIND kind =
+                                            COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                                        args->get_KeyEventKind(&kind);
+                                        if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN &&
+                                            kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) {
+                                            return S_OK;
+                                        }
+                                        UINT vk = 0;
+                                        args->get_VirtualKey(&vk);
+                                        if (vk == VK_F12 && g_webview) {
+                                            g_webview->OpenDevToolsWindow();
+                                            args->put_Handled(TRUE);
+                                        } else if (vk == 'T' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+                                            ToggleTopmost();
+                                            args->put_Handled(TRUE);
+                                        }
+                                        return S_OK;
+                                    }).Get();
+                            g_controller->add_AcceleratorKeyPressed(accel.Get(), nullptr);
+
                             RECT rc;
                             GetClientRect(g_hwnd, &rc);
                             g_controller->put_Bounds(rc);
@@ -236,23 +352,14 @@ static HRESULT InitWebView() {
                             g_webview->Navigate(g_startUrl.c_str());
                             Log("已导航到: %ls", g_startUrl.c_str());
 
-                            // 诊断用：导航状态 + 一次性回读 DOM
                             ComPtr<ICoreWebView2NavigationCompletedEventHandler> navDone =
                                 Callback<ICoreWebView2NavigationCompletedEventHandler>(
-                                    [](ICoreWebView2* sender, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                                    [](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                                         BOOL ok = FALSE;
                                         args->get_IsSuccess(&ok);
                                         COREWEBVIEW2_WEB_ERROR_STATUS st = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                                         args->get_WebErrorStatus(&st);
-                                        Log("导航完成: success=%d webError=%d", ok ? 1 : 0, static_cast<int>(st));
-
-                                        sender->ExecuteScript(
-                                            L"document.title + ' | ' + (document.body ? document.body.innerText.slice(0,100).replace(/\\s+/g,' ') : 'no-body')",
-                                            Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-                                                [](HRESULT, LPCWSTR result) -> HRESULT {
-                                                    Log("DOM: %ls", result ? result : L"(null)");
-                                                    return S_OK;
-                                                }).Get());
+                                        if (!ok) Log("导航失败: webError=%d", static_cast<int>(st));
                                         return S_OK;
                                     }).Get();
                             g_webview->add_NavigationCompleted(navDone.Get(), nullptr);
@@ -289,8 +396,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
     Options opt = ParseArgs(lpCmdLine ? lpCmdLine : L"");
     g_openDevToolsWhenReady = opt.dev;
 
+    WindowState st = LoadState();
+    g_topmost = st.topmost;
+
     if (!opt.url.empty()) {
-        g_remoteUrl = opt.url;
         g_startUrl = opt.url;
         Log("加载远程地址，未挂载本地目录");
     } else {
@@ -322,12 +431,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
         return 1;
     }
 
-    CreateMainWindow();
+    CreateMainWindow(st);
     if (!g_hwnd) return 1;
     if (FAILED(InitWebView())) return 1;
 
-    ShowWindow(g_hwnd, SW_SHOW);
-    UpdateWindow(g_hwnd);
+    if (!(st.valid && st.maximized)) {
+        ShowWindow(g_hwnd, SW_SHOW);
+        UpdateWindow(g_hwnd);
+    }
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) {

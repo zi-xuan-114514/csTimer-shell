@@ -4,7 +4,7 @@
 
 ## 产物
 
-- `csTimerShell.exe` —— 264 KB 左右，双击即用
+- `csTimerShell.exe` —— 约 300 KB，双击即用（图标与版本信息已嵌入）
 - 依赖系统自带的 **WebView2 Runtime**（本机已装 158.0.4370.45）
 
 ## 构建
@@ -36,7 +36,7 @@ build.bat
 | `--doc=index.html` | 指定首页文件名 |
 | `--dev` | 启动后立刻打开 DevTools |
 
-键位：**F12** 开 DevTools；**F5 / Ctrl+F5** 重载页面。
+键位：**F12** 开 DevTools；**Ctrl+T** 切换窗口置顶；**F5 / Ctrl+F5** 重载页面。
 
 ## 改代码的工作流
 
@@ -45,6 +45,8 @@ build.bat
 3. 不生效就先看 DevTools 的 Application → Service Workers，必要时 Unregister 再刷新
 
 设置和成绩存在 `userdata\`（WebView2 用户数据目录），跟着 exe 一起走，可整目录备份。
+
+窗口位置/尺寸/最大化/置顶状态存在 `window.ini`，正常关闭时写入；窗口被挪到屏幕外时会自动回退到居中。
 
 ## 为什么不用本地 HTTP 服务
 
