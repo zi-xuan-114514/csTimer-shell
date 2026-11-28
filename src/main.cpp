@@ -9,7 +9,7 @@
 //   csTimerShell.exe --dev                -> 启动后打开 DevTools
 //   csTimerShell.exe --doc=index.html     -> 指定首页文件名
 //
-// 键位：F12 开 DevTools；Ctrl+T 切换窗口置顶；F5 / Ctrl+F5 重载页面
+// 键位：F12 开 DevTools；Ctrl+Alt+T 切换窗口置顶；F5 / Ctrl+F5 重载页面
 // 窗口位置、尺寸、最大化、置顶状态记在 window.ini
 
 #define WIN32_LEAN_AND_MEAN
@@ -305,7 +305,7 @@ static HRESULT InitWebView() {
                                 ctrl2->put_DefaultBackgroundColor(bg);
                             }
 
-                            // 焦点在页面里时，F12 / Ctrl+T 由这里截获
+                            // 焦点在页面里时，F12 / Ctrl+Alt+T 由这里截获
                             ComPtr<ICoreWebView2AcceleratorKeyPressedEventHandler> accel =
                                 Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
                                     [](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT {
@@ -321,7 +321,9 @@ static HRESULT InitWebView() {
                                         if (vk == VK_F12 && g_webview) {
                                             g_webview->OpenDevToolsWindow();
                                             args->put_Handled(TRUE);
-                                        } else if (vk == 'T' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+                                        } else if (vk == 'T' && (GetKeyState(VK_CONTROL) & 0x8000) &&
+                                                   (GetKeyState(VK_MENU) & 0x8000)) {
+                                            // Ctrl+Alt+T 置顶；Ctrl+T 让给页面（新建标签）
                                             ToggleTopmost();
                                             args->put_Handled(TRUE);
                                         }
@@ -416,7 +418,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
             g_rootDir = fs::absolute(root).wstring();
             std::wstring doc = opt.doc;
             if (doc.empty()) {
-                doc = fs::exists(g_rootDir + L"\\index.local.html") ? L"index.local.html" : L"index.html";
+                if (fs::exists(g_rootDir + L"\\shell.html")) doc = L"shell.html";
+                else if (fs::exists(g_rootDir + L"\\index.local.html")) doc = L"index.local.html";
+                else doc = L"index.html";
             }
             g_startUrl = std::wstring(L"https://") + kVirtualHost + L"/" + doc;
             Log("本地源码目录: %ls", g_rootDir.c_str());
