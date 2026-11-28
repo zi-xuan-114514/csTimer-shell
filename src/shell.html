@@ -107,8 +107,17 @@ function el(t,c,a){ const e=document.createElement(t); if(c) e.className=c; if(a
 function build(){
   const stage=document.getElementById('stage');
   stage.innerHTML='';
-  tabs.forEach(t=>ensurePage(t));
+  // 懒加载：启动只建当前激活的标签，其余标签第一次点开才建（cubing.js 那几 MB 不再开机就吃）
+  if(tabs[active]) ensurePage(tabs[active]);
   layout();
+}
+
+// 切到第 i 个标签：第一次切过去时才建页，建过就一直常驻
+function activate(i){
+  if(i<0 || i>=tabs.length) return;
+  active=i;
+  ensurePage(tabs[active]);
+  save(); layout();
 }
 
 // 只为某个标签建 DOM（已有的直接复用，绝不重建，避免 iframe 重载）
@@ -156,6 +165,7 @@ function normalizeUrl(u){
 
 function layout(){
   tabs.forEach((t,i)=>{
+    if(!t.page) return;              // 还没实例化的标签（懒加载），跳过
     const on = i===active;
     t.page.classList.toggle('on', on);
     const showB = on && t.split;
@@ -180,7 +190,7 @@ function renderTabs(){
     x.addEventListener('mousedown', ev=>{ ev.stopPropagation(); });
     x.addEventListener('click', ev=>{ ev.stopPropagation(); closeTab(i); });
     d.appendChild(nm); d.appendChild(x);
-    d.addEventListener('click', ()=>{ active=i; save(); layout(); });
+    d.addEventListener('click', ()=> activate(i));
     d.addEventListener('dblclick', ()=>{
       const v=prompt('标签名', t.title||'');
       if(v!==null){ t.title=v.slice(0,20); save(); renderTabs(); }
@@ -196,8 +206,9 @@ function closeTab(i){
   // 只拆掉这一个标签的 DOM，其余标签的 iframe 原地保留（不再重载）
   if(t.page && t.page.parentNode) t.page.parentNode.removeChild(t.page);
   tabs.splice(i,1);
+  if(i<active) active--;                                   // 关掉前面的标签时下标跟着左移
   active=Math.max(0, Math.min(active, tabs.length-1));
-  layout(); save();
+  activate(active);
 }
 
 function addTab(url){
@@ -301,7 +312,7 @@ window.addEventListener('keydown', e=>{
   else if(e.ctrlKey && e.key.toLowerCase()==='w'){ e.preventDefault(); closeTab(active); }
   else if(e.ctrlKey && e.key==='\\'){ e.preventDefault(); toggleSplit(); }
   else if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); reloadActive(); }
-  else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); active=(active+1)%tabs.length; save(); layout(); }
+  else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
 });
 
 load(); normalize(); build();
