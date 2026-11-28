@@ -48,6 +48,7 @@ static HWND g_ball = nullptr;
 static bool g_ballOpen = false;      // 面板展开时窗口变大
 static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 56/72/92）
 static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
+static int g_themeMode = 0;          // 0=跟随系统 1=浅色 2=深色（记在 window.ini）
 static const int kBallBigW = 340;    // 展开态
 static const int kBallBigH = 300;
 static const int kBallMargin = 14;
@@ -89,13 +90,14 @@ static WindowState LoadState() {
     if (!f) return st;
     char line[128];
     while (fgets(line, sizeof(line), f)) {
-        int xi = 0, yi = 0, wi = 0, hi = 0, mi = 0, ti = 0;
+        int xi = 0, yi = 0, wi = 0, hi = 0, mi = 0, ti = 0, th = 0;
         if (sscanf(line, "x=%d", &xi) == 1) { st.x = xi; continue; }
         if (sscanf(line, "y=%d", &yi) == 1) { st.y = yi; continue; }
         if (sscanf(line, "w=%d", &wi) == 1) { st.w = wi; continue; }
         if (sscanf(line, "h=%d", &hi) == 1) { st.h = hi; continue; }
         if (sscanf(line, "maximized=%d", &mi) == 1) { st.maximized = mi != 0; continue; }
         if (sscanf(line, "topmost=%d", &ti) == 1) { st.topmost = ti != 0; continue; }
+        if (sscanf(line, "theme=%d", &th) == 1) { if (th >= 0 && th <= 2) g_themeMode = th; continue; }
     }
     fclose(f);
 
@@ -126,8 +128,8 @@ static void SaveState(HWND hwnd, bool topmost) {
 
     FILE* f = _wfopen(StatePath().c_str(), L"w");
     if (!f) return;
-    fprintf(f, "x=%d\ny=%d\nw=%d\nh=%d\nmaximized=%d\ntopmost=%d\n",
-            rc.left, rc.top, w, h, maxed ? 1 : 0, topmost ? 1 : 0);
+    fprintf(f, "x=%d\ny=%d\nw=%d\nh=%d\nmaximized=%d\ntopmost=%d\ntheme=%d\n",
+            rc.left, rc.top, w, h, maxed ? 1 : 0, topmost ? 1 : 0, g_themeMode);
     fclose(f);
 }
 
@@ -784,6 +786,33 @@ static void CreateBallWindow() {
     BallRedraw(g_ball);
 }
 
+// ---------------- 外观主题：深色 / 浅色 / 跟随系统 ----------------
+static void ApplyTheme() {
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO;
+    if (g_themeMode == 1) scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT;
+    else if (g_themeMode == 2) scheme = COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK;
+
+    if (g_webview) {
+        ComPtr<ICoreWebView2_13> wv13;
+        if (SUCCEEDED(g_webview.As(&wv13)) && wv13) {
+            ComPtr<ICoreWebView2Profile> prof;
+            if (SUCCEEDED(wv13->get_Profile(&prof)) && prof) {
+                prof->put_PreferredColorScheme(scheme);
+            }
+        }
+    }
+    // 浅色模式下把 WebView 默认底色也换掉，避免加载瞬间黑闪
+    if (g_controller) {
+        ComPtr<ICoreWebView2Controller2> ctrl2;
+        if (SUCCEEDED(g_controller.As(&ctrl2))) {
+            COREWEBVIEW2_COLOR bg = (g_themeMode == 1)
+                ? COREWEBVIEW2_COLOR{ 255, 255, 255, 255 }
+                : COREWEBVIEW2_COLOR{ 0, 0, 0, 255 };
+            ctrl2->put_DefaultBackgroundColor(bg);
+        }
+    }
+}
+
 // ---------------- 页面消息：打乱 / 悬浮球设置 ----------------
 static int PickInt(const std::wstring& json, const wchar_t* key, int defVal) {
     std::wstring pat = L"\"" + std::wstring(key) + L"\":";
@@ -820,6 +849,16 @@ static void NotifyBallPos() {
 }
 
 static void HandlePageMessage(const std::wstring& json) {
+    // 外观主题：0=跟随系统 1=浅色 2=深色
+    if (json.find(L"\"k\":\"theme\"") != std::wstring::npos) {
+        int v = PickInt(json, L"v", g_themeMode);
+        if (v >= 0 && v <= 2) {
+            g_themeMode = v;
+            ApplyTheme();
+            SaveState(g_hwnd, g_topmost);
+        }
+        return;
+    }
     if (json.find(L"\"k\":\"scr\"") != std::wstring::npos) {
         std::wstring txt;
         size_t p = json.find(L"\"t\":\"");
@@ -853,6 +892,11 @@ static void HandlePageMessage(const std::wstring& json) {
 static HRESULT InitWebView() {
     std::wstring userDataDir = g_exeDir + L"\\userdata";
     CreateDirectoryW(userDataDir.c_str(), nullptr);
+
+    // 建环境之前定初色，避免启动首帧跟记忆里的主题打架
+    if (g_themeMode == 1) SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_COLOR_SCHEME", L"light");
+    else if (g_themeMode == 2) SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_COLOR_SCHEME", L"dark");
+    else SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_COLOR_SCHEME", nullptr);
 
     ComPtr<CoreWebView2EnvironmentOptions> opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
     if (opts) {
@@ -903,6 +947,7 @@ static HRESULT InitWebView() {
                                         return S_OK;
                                     }).Get();
                             g_webview->add_WebMessageReceived(pageMsg.Get(), nullptr);
+                            ApplyTheme();   // 先按 window.ini 里的记忆落一次，页面加载后再由设置页纠偏
 
                             // 深色底，避免首帧白闪
                             ComPtr<ICoreWebView2Controller2> ctrl2;

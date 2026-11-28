@@ -54,7 +54,34 @@
   .box .chips{ display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
   .chips span{ font-size:11.5px; color:#9aa1ad; border:1px solid #2a3040; border-radius:6px; padding:3px 8px; cursor:pointer; }
   .chips span:hover{ color:#fff; border-color:#3d4761; }
-</style>
+
+  /* ---------- 浅色主题（跟随系统 / 设置里手动切） ---------- */
+  @media (prefers-color-scheme: light){
+    :root{ --bar:#f2f3f6; --tab:#e8eaf0; --tab-on:#ffffff; --fg:#1b1e24; --dim:#6b7280; --edge:#d8dbe2; --acc:#c79200; }
+    html,body{ background:#f6f7f9; color:var(--fg); }
+    #bar{ border-bottom-color:var(--edge); }
+    #tabs::-webkit-scrollbar-thumb{ background:#c9ced8; }
+    .tab{ background:var(--tab); border-color:#d8dbe2; }
+    .tab .x:hover{ background:#fbe9e9; color:#c0392b; }
+    .tab.on{ background:#fff; border-color:#c9cfdb; color:#111; box-shadow:inset 0 -2px 0 var(--acc); }
+    .tool{ background:var(--tab); border-color:#d8dbe2; color:#5c6472; }
+    .tool:hover{ background:#fff; color:#111; }
+    .pane, .pane iframe{ background:#fff; }
+    .div{ background:#e6e8ee; }
+    .div:hover, .div.drag{ background:#cdd3e0; }
+    .badge{ color:#8b93a1; }
+    .pane.focus::after{ border-color:rgba(199,146,0,.5); }
+    #modal{ background:rgba(240,242,246,.72); }
+    .box{ background:#fff; border-color:#d8dbe2; box-shadow:0 18px 50px rgba(0,0,0,.16); }
+    .box h3{ color:#1b1e24; }
+    .box input{ background:#fff; border-color:#d8dbe2; color:#1b1e24; }
+    .box input:focus{ border-color:#9aa4b8; }
+    .box button{ background:#eef0f4; color:#252a33; border-color:#d8dbe2; }
+    .box button.ok{ background:#fff7e0; border-color:#e2c66a; color:#8a6a00; }
+    .box .tip{ color:#7b828e; }
+    .chips span{ color:#6b7280; border-color:#d8dbe2; background:#fff; }
+    .chips span:hover{ color:#111; border-color:#b9c1cf; }
+  }</style>
 </head>
 <body>
 <div id="bar">
@@ -63,6 +90,7 @@
   <div class="tool" id="bUrl"  title="设置当前面板的网址 (Ctrl+L)">🔗</div>
   <div class="tool" id="bSplit" title="左右分屏 (Ctrl+\)">◫</div>
   <div class="tool" id="bReload" title="重载当前标签 (Ctrl+R)">↻</div>
+  <div class="tool" id="bSettings" title="设置">⚙</div>
 </div>
 <div id="stage"></div>
 <div id="modal"><div class="box">
@@ -337,6 +365,17 @@ document.getElementById('bAdd').addEventListener('click', newTabWithPrompt);
 document.getElementById('bUrl').addEventListener('click', setPaneUrl);
 document.getElementById('bSplit').addEventListener('click', toggleSplit);
 document.getElementById('bReload').addEventListener('click', reloadActive);
+document.getElementById('bSettings').addEventListener('click', openSettings);
+
+// 设置页是常驻入口：已经开着就直接切过去，没有就新开一个标签
+function openSettings(){
+  const SU='settings.html';
+  for(let i=0;i<tabs.length;i++){
+    const t=tabs[i];
+    if(t.urlA===SU || (t.split && t.urlB===SU)){ activate(i); return; }
+  }
+  addTab(SU);
+}
 
 window.addEventListener('keydown', e=>{
   if(e.ctrlKey && e.key.toLowerCase()==='t'){ e.preventDefault(); newTabWithPrompt(); }
@@ -350,7 +389,7 @@ window.addEventListener('keydown', e=>{
 // ---------- 设置（与 settings.html 共用一份 localStorage） ----------
 const SKEY='csh_settings_v1';
 function getSettings(){
-  const d={ ball:true, ballSize:72, ballPos:{ox:-14,oy:-14}, dedupe:true };
+  const d={ ball:true, ballSize:72, ballPos:{ox:-14,oy:-14}, dedupe:true, theme:0 };
   try{
     const raw=JSON.parse(localStorage.getItem(SKEY));
     if(raw) return Object.assign(d, raw);
@@ -363,6 +402,13 @@ function pushBall(alsoPos){
     if(!(window.chrome && chrome.webview)) return;
     chrome.webview.postMessage({ k:'ball', on: s.ball===false?0:1, size: Number(s.ballSize||72) });
     if(alsoPos) chrome.webview.postMessage({ k:'ballPos', ox: Number(s.ballPos.ox), oy: Number(s.ballPos.oy) });
+  }catch(e){}
+}
+function pushTheme(){
+  const s=getSettings();
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.postMessage({ k:'theme', v: Number(s.theme||0) });
   }catch(e){}
 }
 function bindBallPos(){
@@ -381,7 +427,7 @@ function bindBallPos(){
 
 const st=getSettings();
 load(); normalize(); if(st.dedupe!==false) dedupe(); save(); build();
-pushBall(true); bindBallPos();
+pushBall(true); pushTheme(); bindBallPos();
 </script>
 </body>
 </html>
