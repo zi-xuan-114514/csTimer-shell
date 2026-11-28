@@ -38,16 +38,44 @@
   .div:hover, .div.drag{ background:#33405a; }
   .pane.hidden{ display:none; }
   .badge{ position:absolute; right:8px; bottom:8px; font-size:11px; color:#6d7481; pointer-events:none; }
+  .pane.focus::after{ content:''; position:absolute; inset:0; border:1px solid rgba(255,210,74,.45); pointer-events:none; }
+
+  #modal{ position:fixed; inset:0; background:rgba(5,7,10,.6); display:none; align-items:center; justify-content:center; z-index:9; }
+  #modal.on{ display:flex; }
+  .box{ width:520px; background:#161a22; border:1px solid #2b3341; border-radius:12px; padding:18px 18px 14px; box-shadow:0 18px 50px rgba(0,0,0,.5); }
+  .box h3{ margin:0 0 10px; font-size:14px; font-weight:600; color:#e9e9ec; }
+  .box input{ width:100%; background:#0d1015; border:1px solid #2b3341; border-radius:8px; color:#e9e9ec;
+              padding:9px 11px; font-size:13px; font-family:inherit; -webkit-user-select:text; user-select:text; }
+  .box input:focus{ outline:none; border-color:#4b5670; }
+  .box .row{ display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+  .box button{ background:#232a35; color:#e9e9ec; border:1px solid #2f3848; border-radius:8px; padding:7px 14px; font-size:13px; cursor:pointer; }
+  .box button.ok{ background:#2a2413; border-color:#5c4d17; color:var(--acc); }
+  .box .tip{ margin:8px 0 0; font-size:11.5px; color:#7b828e; }
+  .box .chips{ display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .chips span{ font-size:11.5px; color:#9aa1ad; border:1px solid #2a3040; border-radius:6px; padding:3px 8px; cursor:pointer; }
+  .chips span:hover{ color:#fff; border-color:#3d4761; }
 </style>
 </head>
 <body>
 <div id="bar">
   <div id="tabs"></div>
   <div class="tool" id="bAdd"  title="新建标签 (Ctrl+T)">＋</div>
+  <div class="tool" id="bUrl"  title="设置当前面板的网址 (Ctrl+L)">🔗</div>
   <div class="tool" id="bSplit" title="左右分屏 (Ctrl+\)">◫</div>
   <div class="tool" id="bReload" title="重载当前标签 (Ctrl+R)">↻</div>
 </div>
 <div id="stage"></div>
+<div id="modal"><div class="box">
+  <h3 id="mTitle">打开网址</h3>
+  <input id="mUrl" spellcheck="false" placeholder="index.local.html 或 https://…">
+  <div class="chips">
+    <span data-u="index.local.html">本地 csTimer</span>
+    <span data-u="https://cstimer.net/src/">线上 csTimer</span>
+    <span data-u="https://cstimer.net/">cstimer.net</span>
+  </div>
+  <div class="row"><button id="mCancel">取消</button><button class="ok" id="mOk">打开</button></div>
+  <p class="tip">相对路径按 shell 所在目录解析；外部站点的 https 地址可能因其防嵌入策略而拒绝显示。</p>
+</div></div>
 
 <script>
 const HOMEPAGE='index.local.html';
@@ -57,10 +85,20 @@ let tabs=[], active=0;
 function load(){
   try{
     const s=JSON.parse(localStorage.getItem(KEY));
-    if(s && s.tabs && s.tabs.length){ tabs=s.tabs; active=Math.min(s.active||0, tabs.length-1); return; }
+    if(s && s.tabs && s.tabs.length){ tabs=s.tabs; active=Math.min(s.active||0, tabs.length-1); normalize(); return; }
   }catch(e){}
-  tabs=[ {title:'计时', split:false, ratio:.5}, {title:'统计', split:false, ratio:.5} ];
+  tabs=[ {title:'计时', split:false, ratio:.5, urlA:HOMEPAGE},
+         {title:'统计', split:false, ratio:.5, urlA:HOMEPAGE} ];
   active=0;
+}
+function normalize(){
+  tabs.forEach(t=>{
+    t.urlA = t.urlA || HOMEPAGE;
+    t.urlB = t.urlB || HOMEPAGE;
+    if(t.split===undefined) t.split=false;
+    if(!t.ratio) t.ratio=.5;
+    if(!t.activePane) t.activePane='A';
+  });
 }
 function save(){ localStorage.setItem(KEY, JSON.stringify({tabs, active})); }
 
@@ -88,14 +126,27 @@ function build(){
 
 function mkPane(page, t, which){
   const pane=el('div','pane');
-  const f=el('iframe',null,{src:HOMEPAGE, allow:'fullscreen'});
+  const u = normalizeUrl(which==='A' ? (t.urlA||HOMEPAGE) : (t.urlB||HOMEPAGE));
+  const f=el('iframe',null,{src:u});
   pane.appendChild(f);
-  const badge=el('div','badge'); badge.textContent = which==='A' ? '' : '';
+  const badge=el('div','badge'); badge.textContent = '';
   pane.appendChild(badge);
   t['f'+which]=f; t['p'+which]=pane;
+  pane.addEventListener('mousedown', ()=>{
+    t.activePane = which;
+    t.pA.classList.toggle('focus', which==='A');
+    t.pB.classList.toggle('focus', which==='B' && t.split);
+  });
   f.addEventListener('load', ()=>{ badge.textContent=''; });
   f.addEventListener('error', ()=>{ badge.textContent='加载失败'; badge.className='badge err'; });
   return pane;
+}
+
+function normalizeUrl(u){
+  u=(u||'').trim();
+  if(!u) return HOMEPAGE;
+  if(/^(https?:|file:|data:|about:)/i.test(u)) return u;
+  return u.replace(/^\.?\//,'');
 }
 
 function layout(){
@@ -141,11 +192,62 @@ function closeTab(i){
   build(); save();
 }
 
-function addTab(){
-  tabs.push({title:'标签 '+(tabs.length+1), split:false, ratio:.5});
+function addTab(url){
+  const t={title: url && url!==HOMEPAGE ? shortName(url) : ('标签 '+(tabs.length+1)),
+           split:false, ratio:.5, urlA: url||HOMEPAGE, urlB:HOMEPAGE, activePane:'A'};
+  tabs.push(t);
   active=tabs.length-1;
   build(); save();
   setTimeout(()=>{ const f=tabs[active].fA; f && f.focus(); }, 60);
+}
+
+function shortName(u){
+  try{ const h=new URL(u, location.href); return (h.hostname||'') + (h.pathname!=='/'? h.pathname.split('/').filter(Boolean).pop()||'' : ''); }
+  catch(e){ return String(u).slice(0,18); }
+}
+
+// ---------- 网址输入弹窗 ----------
+const modal=document.getElementById('modal');
+const mUrl=document.getElementById('mUrl');
+const mTitle=document.getElementById('mTitle');
+let mResolve=null;
+function openUrlDialog(current, title){
+  mTitle.textContent = title || '打开网址';
+  mUrl.value = current || HOMEPAGE;
+  modal.classList.add('on');
+  setTimeout(()=>{ mUrl.focus(); mUrl.select(); }, 30);
+  return new Promise(res=>{ mResolve=res; });
+}
+function closeDialog(v){
+  modal.classList.remove('on');
+  const r=mResolve; mResolve=null;
+  if(r) r(v);
+}
+document.getElementById('mOk').addEventListener('click', ()=>closeDialog(mUrl.value.trim()));
+document.getElementById('mCancel').addEventListener('click', ()=>closeDialog(null));
+mUrl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); closeDialog(mUrl.value.trim()); } });
+modal.addEventListener('mousedown', e=>{ if(e.target===modal) closeDialog(null); });
+document.querySelectorAll('.chips span').forEach(s=>{
+  s.addEventListener('click', ()=>{ mUrl.value=s.dataset.u; mUrl.focus(); });
+});
+
+async function newTabWithPrompt(){
+  const v=await openUrlDialog(HOMEPAGE, '新建标签：输入网址');
+  if(v===null) return;
+  addTab(v);
+}
+
+// 给当前活动面板换网址
+async function setPaneUrl(){
+  const t=tabs[active]; if(!t) return;
+  const which = (t.split && t.activePane==='B') ? 'B' : 'A';
+  const cur = which==='A' ? t.urlA : t.urlB;
+  const v=await openUrlDialog(cur, '面板 '+which+'：输入网址');
+  if(v===null) return;
+  const nu=normalizeUrl(v);
+  if(which==='A') t.urlA=nu; else t.urlB=nu;
+  t['f'+which].src = nu;
+  save();
 }
 
 function toggleSplit(){
@@ -156,8 +258,8 @@ function toggleSplit(){
 
 function reloadActive(){
   const t=tabs[active]; if(!t) return;
-  t.fA.src = t.fA.src;
-  if(t.split) t.fB.src = t.fB.src;
+  if(t.fA) t.fA.src = t.urlA || HOMEPAGE;
+  if(t.fB) t.fB.src = t.urlB || HOMEPAGE;
 }
 
 function startDrag(ev, t, page){
@@ -179,19 +281,21 @@ function startDrag(ev, t, page){
   window.addEventListener('mouseup', up);
 }
 
-document.getElementById('bAdd').addEventListener('click', addTab);
+document.getElementById('bAdd').addEventListener('click', newTabWithPrompt);
+document.getElementById('bUrl').addEventListener('click', setPaneUrl);
 document.getElementById('bSplit').addEventListener('click', toggleSplit);
 document.getElementById('bReload').addEventListener('click', reloadActive);
 
 window.addEventListener('keydown', e=>{
-  if(e.ctrlKey && e.key.toLowerCase()==='t'){ e.preventDefault(); addTab(); }
+  if(e.ctrlKey && e.key.toLowerCase()==='t'){ e.preventDefault(); newTabWithPrompt(); }
+  else if(e.ctrlKey && e.key.toLowerCase()==='l'){ e.preventDefault(); setPaneUrl(); }
   else if(e.ctrlKey && e.key.toLowerCase()==='w'){ e.preventDefault(); closeTab(active); }
   else if(e.ctrlKey && e.key==='\\'){ e.preventDefault(); toggleSplit(); }
   else if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); reloadActive(); }
   else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); active=(active+1)%tabs.length; save(); layout(); }
 });
 
-load(); build();
+load(); normalize(); build();
 </script>
 </body>
 </html>
