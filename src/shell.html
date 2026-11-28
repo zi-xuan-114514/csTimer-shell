@@ -71,6 +71,7 @@
   <div class="chips">
     <span data-u="index.local.html">csTimer</span>
     <span data-u="tutorial/cfop.html">CFOP</span>
+    <span data-u="settings.html">设置</span>
   </div>
   <div class="row"><button id="mCancel">取消</button><button class="ok" id="mOk">打开</button></div>
   <p class="tip">相对路径按 shell 所在目录解析；外部站点的 https 地址可能因其防嵌入策略而拒绝显示。</p>
@@ -244,7 +245,7 @@ function addTab(url){
 
 function shortName(u){
   const names={ 'cfop.html':'CFOP', 'f2l.html':'F2L', 'oll.html':'OLL', 'pll.html':'PLL',
-                'finger-tricks.html':'手指技巧', 'speed-tips.html':'速拧技巧' };
+                'finger-tricks.html':'手指技巧', 'speed-tips.html':'速拧技巧', 'settings.html':'设置' };
   try{
     const h=new URL(u, location.href);
     const last=h.pathname.split('/').filter(Boolean).pop()||'';
@@ -346,7 +347,41 @@ window.addEventListener('keydown', e=>{
   else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
 });
 
-load(); normalize(); dedupe(); save(); build();
+// ---------- 设置（与 settings.html 共用一份 localStorage） ----------
+const SKEY='csh_settings_v1';
+function getSettings(){
+  const d={ ball:true, ballSize:72, ballPos:{ox:-14,oy:-14}, dedupe:true };
+  try{
+    const raw=JSON.parse(localStorage.getItem(SKEY));
+    if(raw) return Object.assign(d, raw);
+  }catch(e){}
+  return d;
+}
+function pushBall(alsoPos){
+  const s=getSettings();
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.postMessage({ k:'ball', on: s.ball===false?0:1, size: Number(s.ballSize||72) });
+    if(alsoPos) chrome.webview.postMessage({ k:'ballPos', ox: Number(s.ballPos.ox), oy: Number(s.ballPos.oy) });
+  }catch(e){}
+}
+function bindBallPos(){
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.addEventListener('message', ev=>{
+      const d=ev.data||{};
+      if(d.k==='ballPos'){
+        const s=getSettings();
+        s.ballPos={ ox:Number(d.ox), oy:Number(d.oy) };
+        localStorage.setItem(SKEY, JSON.stringify(s));
+      }
+    });
+  }catch(e){}
+}
+
+const st=getSettings();
+load(); normalize(); if(st.dedupe!==false) dedupe(); save(); build();
+pushBall(true); bindBallPos();
 </script>
 </body>
 </html>

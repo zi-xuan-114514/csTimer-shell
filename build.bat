@@ -47,9 +47,11 @@ rem ---- deploy shell.html into runtime root (tabs + split view) ----
 set "RUNROOT=%~dp0..\cstimer-src\src"
 if exist "%RUNROOT%" (
   copy /y src\shell.html "%RUNROOT%\shell.html" >nul
-  echo [deploy] shell.html -^> %RUNROOT%\shell.html
+  echo [deploy] shell.html    -^> %RUNROOT%\shell.html
+  copy /y src\settings.html "%RUNROOT%\settings.html" >nul
+  echo [deploy] settings.html -^> %RUNROOT%\settings.html
   copy /y src\ball.html "%RUNROOT%\ball.html" >nul
-  echo [deploy] ball.html  -^> %RUNROOT%\ball.html
+  echo [deploy] ball.html     -^> %RUNROOT%\ball.html
 )
 
 echo.

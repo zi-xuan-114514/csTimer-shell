@@ -46,7 +46,8 @@ static HWND g_hwnd = nullptr;
 static ComPtr<ICoreWebView2Environment> g_env;
 static HWND g_ball = nullptr;
 static bool g_ballOpen = false;      // 面板展开时窗口变大
-static const int kBallSmall = 72;    // 收起态：一颗球
+static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 56/72/92）
+static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
 static const int kBallBigW = 340;    // 展开态
 static const int kBallBigH = 300;
 static const int kBallMargin = 14;
@@ -186,7 +187,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_controller->put_Bounds(rc);
         }
         if (g_ball) {
-            if (wp == SIZE_MINIMIZED) ShowWindow(g_ball, SW_HIDE);
+            if (wp == SIZE_MINIMIZED || !g_ballEnabled) ShowWindow(g_ball, SW_HIDE);
             else { ShowWindow(g_ball, SW_SHOWNA); BallReposition(); }
         }
         return 0;
@@ -197,7 +198,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_ACTIVATEAPP:
         // 主窗失活时球跟着淡出，回到本窗口才出现，避免挡到别的程序
-        if (g_ball) ShowWindow(g_ball, wp ? SW_SHOWNA : SW_HIDE);
+        if (g_ball && g_ballEnabled) ShowWindow(g_ball, wp ? SW_SHOWNA : SW_HIDE);
         return DefWindowProcW(hwnd, msg, wp, lp);
 
     case WM_GETMINMAXINFO: {
@@ -321,6 +322,10 @@ static int g_ballOffY = -14;
 static RECT g_rcBall{}, g_rcPanel{}, g_rcClose{}, g_rcAgain{}, g_rcCopy{}, g_rcScr{};
 static RECT g_rcChip[kScCount];
 
+static void NotifyBallPos();
+static void BallReposition();
+static void BallRedraw(HWND hwnd);
+
 static Gdiplus::Font* FontPx(float px, bool bold) {
     return new Gdiplus::Font(L"Microsoft YaHei UI", px,
                              bold ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular,
@@ -373,7 +378,7 @@ static void DrawTextLine(Gdiplus::Graphics& g, const std::wstring& s, const RECT
 }
 
 static void BallLayout(int w, int h) {
-    SetRect(&g_rcBall, w - 10 - 52, h - 10 - 52, w - 10, h - 10);
+    SetRect(&g_rcBall, w - 10 - (g_ballSmall - 20), h - 10 - (g_ballSmall - 20), w - 10, h - 10);
     SetRect(&g_rcPanel, 8, 8, w - 8, h - 74);
     SetRect(&g_rcClose, g_rcPanel.right - 34, g_rcPanel.top + 7,
             g_rcPanel.right - 10, g_rcPanel.top + 31);
@@ -609,8 +614,8 @@ static void BallReposition() {
     RECT rc{};
     if (!GetClientRect(g_hwnd, &rc)) return;
 
-    int w = g_ballOpen ? kBallBigW : kBallSmall;
-    int h = g_ballOpen ? kBallBigH : kBallSmall;
+    int w = g_ballOpen ? kBallBigW : g_ballSmall;
+    int h = g_ballOpen ? kBallBigH : g_ballSmall;
 
     // 右下角相对主窗的偏移（拖过就是用户自己的位置），并夹在客户区内
     int ox = g_ballOffX, oy = g_ballOffY;
@@ -664,6 +669,7 @@ static LRESULT CALLBACK BallWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_ballOffY = wr.bottom - p.y;
                 BallReposition();                 // 顺便夹回窗口内
                 BallRedraw(hwnd);
+                NotifyBallPos();                  // 让页面记住位置
                 return 0;
             }
             // 没拖动 → 当成单击
@@ -763,11 +769,11 @@ static void CreateBallWindow() {
     POINT p{ rc.right - kBallMargin, rc.bottom - kBallMargin };
     ClientToScreen(g_hwnd, &p);
 
-    int x = p.x - kBallSmall, y = p.y - kBallSmall;
+    int x = p.x - g_ballSmall, y = p.y - g_ballSmall;
     g_ball = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
         wc.lpszClassName, L"", WS_POPUP,
-        x, y, kBallSmall, kBallSmall,
+        x, y, g_ballSmall, g_ballSmall,
         g_hwnd,                       // owner = 主窗口：只压在本窗口上
         nullptr, wc.hInstance, nullptr);
     if (!g_ball) {
@@ -776,6 +782,71 @@ static void CreateBallWindow() {
     }
     ShowWindow(g_ball, SW_SHOWNA);
     BallRedraw(g_ball);
+}
+
+// ---------------- 页面消息：打乱 / 悬浮球设置 ----------------
+static int PickInt(const std::wstring& json, const wchar_t* key, int defVal) {
+    std::wstring pat = L"\"" + std::wstring(key) + L"\":";
+    size_t p = json.find(pat);
+    if (p == std::wstring::npos) return defVal;
+    p += pat.size();
+    while (p < json.size() && (json[p] == L' ' || json[p] == L'\t')) p++;
+    bool neg = false;
+    if (p < json.size() && json[p] == L'-') { neg = true; p++; }
+    int v = 0, digits = 0;
+    while (p < json.size() && json[p] >= L'0' && json[p] <= L'9') {
+        v = v * 10 + (int)(json[p] - L'0'); p++; digits++;
+    }
+    if (!digits) return defVal;
+    return neg ? -v : v;
+}
+
+static void ApplyBallState() {
+    if (!g_ball) return;
+    if (g_ballEnabled) {
+        ShowWindow(g_ball, SW_SHOWNA);
+        BallReposition();
+        BallRedraw(g_ball);
+    } else {
+        ShowWindow(g_ball, SW_HIDE);
+    }
+}
+
+static void NotifyBallPos() {
+    if (!g_webview) return;
+    wchar_t buf[160];
+    swprintf(buf, 160, L"{\"k\":\"ballPos\",\"ox\":%d,\"oy\":%d}", g_ballOffX, g_ballOffY);
+    g_webview->PostWebMessageAsJson(buf);
+}
+
+static void HandlePageMessage(const std::wstring& json) {
+    if (json.find(L"\"k\":\"scr\"") != std::wstring::npos) {
+        std::wstring txt;
+        size_t p = json.find(L"\"t\":\"");
+        if (p != std::wstring::npos) {
+            txt = json.substr(p + 5);
+            size_t e = txt.rfind(L"\"}");
+            if (e != std::wstring::npos) txt = txt.substr(0, e);
+        }
+        g_scrText = txt.empty() ? L"（没拿到打乱）" : txt;
+        g_scrPending = false;
+        BallRedraw(g_ball);
+        return;
+    }
+    if (json.find(L"\"k\":\"ball\"") != std::wstring::npos) {
+        int on = PickInt(json, L"on", 1);
+        int size = PickInt(json, L"size", g_ballSmall);
+        if (size >= 44 && size <= 128) g_ballSmall = size;
+        g_ballEnabled = (on != 0);
+        ApplyBallState();
+        return;
+    }
+    if (json.find(L"\"k\":\"ballPos\"") != std::wstring::npos) {
+        g_ballOffX = PickInt(json, L"ox", g_ballOffX);
+        g_ballOffY = PickInt(json, L"oy", g_ballOffY);
+        BallReposition();
+        return;
+    }
 }
 
 // ---------------- WebView2 初始化 ----------------
@@ -820,29 +891,18 @@ static HRESULT InitWebView() {
                                 settings->put_IsScriptEnabled(TRUE);
                             }
 
-                            // 悬浮球要的打乱：页面里算完后回传
-                            ComPtr<ICoreWebView2WebMessageReceivedEventHandler> scrMsg =
+                // 页面 → 原生：打乱结果、悬浮球设置、位置
+                            ComPtr<ICoreWebView2WebMessageReceivedEventHandler> pageMsg =
                                 Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                                     [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                                         LPWSTR raw = nullptr;
                                         args->get_WebMessageAsJson(&raw);
                                         std::wstring json = raw ? raw : L"";
                                         if (raw) CoTaskMemFree(raw);
-                                        if (json.find(L"\"k\":\"scr\"") == std::wstring::npos) return S_OK;
-
-                                        std::wstring txt;
-                                        size_t p = json.find(L"\"t\":\"");
-                                        if (p != std::wstring::npos) {
-                                            txt = json.substr(p + 5);
-                                            size_t e = txt.rfind(L"\"}");
-                                            if (e != std::wstring::npos) txt = txt.substr(0, e);
-                                        }
-                                        g_scrText = txt.empty() ? L"（没拿到打乱）" : txt;
-                                        g_scrPending = false;
-                                        BallRedraw(g_ball);
+                                        HandlePageMessage(json);
                                         return S_OK;
                                     }).Get();
-                            g_webview->add_WebMessageReceived(scrMsg.Get(), nullptr);
+                            g_webview->add_WebMessageReceived(pageMsg.Get(), nullptr);
 
                             // 深色底，避免首帧白闪
                             ComPtr<ICoreWebView2Controller2> ctrl2;
