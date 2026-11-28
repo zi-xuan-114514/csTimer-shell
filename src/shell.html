@@ -420,10 +420,21 @@ function bindBallPos(){
         const s=getSettings();
         s.ballPos={ ox:Number(d.ox), oy:Number(d.oy) };
         localStorage.setItem(SKEY, JSON.stringify(s));
+        // 设置页在 iframe 里，把位置同步给它
+        [...document.querySelectorAll('iframe')].forEach(f=>{
+          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
+        });
       }
     });
   }catch(e){}
 }
+
+// 子框架（设置页等）拿不到 chrome.webview，由这里统一转发给原生
+window.addEventListener('message', ev=>{
+  const p=ev.data;
+  if(!p || !p.__cs) return;
+  try{ if(window.chrome && chrome.webview) chrome.webview.postMessage(p.__cs); }catch(e){}
+});
 
 const st=getSettings();
 load(); normalize(); if(st.dedupe!==false) dedupe(); save(); build();

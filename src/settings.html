@@ -155,7 +155,11 @@ const $ = id => document.getElementById(id);
 const swBall = $('swBall'), swDedupe = $('swDedupe'), segSize = $('segSize'), segTheme = $('segTheme'), saved = $('saved');
 
 function post(msg){
-  try{ window.chrome && chrome.webview && chrome.webview.postMessage(msg); }catch(e){}
+  // 设置页一般活在 shell 的 iframe 里，iframe 拿不到 chrome.webview，走父窗口转发
+  try{
+    if(window.chrome && chrome.webview && chrome.webview.postMessage){ chrome.webview.postMessage(msg); return; }
+  }catch(e){}
+  try{ window.parent.postMessage({ __cs: msg }, '*'); }catch(e){}
 }
 
 let savedTimer = 0;
@@ -215,16 +219,19 @@ $('btnResetPos').addEventListener('click', ()=>{
   persist(); pushPos();
 });
 
-// 原生那边拖动后回传位置
-if(window.chrome && chrome.webview){
-  chrome.webview.addEventListener('message', ev=>{
-    const d = ev.data || {};
-    if(d.k === 'ballPos'){
-      st.ballPos = { ox: Number(d.ox), oy: Number(d.oy) };
-      persist();
-    }
-  });
+// 原生那边拖动后回传位置：独立打开走 chrome.webview，嵌在壳里走父窗口转发
+function onNative(d){
+  if(!d || d.k !== 'ballPos') return;
+  st.ballPos = { ox: Number(d.ox), oy: Number(d.oy) };
+  persist();
 }
+if(window.chrome && chrome.webview){
+  chrome.webview.addEventListener('message', ev=> onNative(ev.data || {}));
+}
+window.addEventListener('message', ev=>{
+  const p = ev.data;
+  if(p && p.__from === 'shell') onNative(p.d);
+});
 
 paint();
 pushBall();
