@@ -107,21 +107,26 @@ function el(t,c,a){ const e=document.createElement(t); if(c) e.className=c; if(a
 function build(){
   const stage=document.getElementById('stage');
   stage.innerHTML='';
-  tabs.forEach((t,i)=>{
-    const page=el('div','page'); page.dataset.i=i;
-    t.aMk = mkPane(page, t, 'A');
-    t.divMk = el('div','div');
-    t.bMk = mkPane(page, t, 'B');
-    t.page=page;
-    t.divNode=t.divMk;
-    page.appendChild(t.aMk);
-    page.appendChild(t.divMk);
-    page.appendChild(t.bMk);
-    stage.appendChild(page);
-    // splitter drag
-    t.divMk.addEventListener('mousedown', ev=>startDrag(ev, t, page));
-  });
+  tabs.forEach(t=>ensurePage(t));
   layout();
+}
+
+// 只为某个标签建 DOM（已有的直接复用，绝不重建，避免 iframe 重载）
+function ensurePage(t){
+  if(t.page) return t.page;
+  const stage=document.getElementById('stage');
+  const page=el('div','page');
+  t.aMk = mkPane(page, t, 'A');
+  t.divMk = el('div','div');
+  t.bMk = mkPane(page, t, 'B');
+  t.page=page;
+  t.divNode=t.divMk;
+  page.appendChild(t.aMk);
+  page.appendChild(t.divMk);
+  page.appendChild(t.bMk);
+  stage.appendChild(page);
+  t.divMk.addEventListener('mousedown', ev=>startDrag(ev, t, page));
+  return page;
 }
 
 function mkPane(page, t, which){
@@ -187,9 +192,12 @@ function renderTabs(){
 
 function closeTab(i){
   if(tabs.length===1){ tabs[0].split=false; save(); layout(); return; }
+  const t=tabs[i];
+  // 只拆掉这一个标签的 DOM，其余标签的 iframe 原地保留（不再重载）
+  if(t.page && t.page.parentNode) t.page.parentNode.removeChild(t.page);
   tabs.splice(i,1);
   active=Math.max(0, Math.min(active, tabs.length-1));
-  build(); save();
+  layout(); save();
 }
 
 function addTab(url){
@@ -197,8 +205,9 @@ function addTab(url){
            split:false, ratio:.5, urlA: url||HOMEPAGE, urlB:HOMEPAGE, activePane:'A'};
   tabs.push(t);
   active=tabs.length-1;
-  build(); save();
-  setTimeout(()=>{ const f=tabs[active].fA; f && f.focus(); }, 60);
+  ensurePage(t);       // 只新建这一个，已有标签不动
+  layout(); save();
+  setTimeout(()=>{ const f=t.fA; f && f.focus(); }, 60);
 }
 
 function shortName(u){
