@@ -49,8 +49,8 @@ static bool g_ballOpen = false;      // 面板展开时窗口变大
 static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 56/72/92）
 static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
 static int g_themeMode = 0;          // 0=跟随系统 1=浅色 2=深色（记在 window.ini）
-static const int kBallBigW = 340;    // 展开态
-static const int kBallBigH = 300;
+static const int kBallBigW = 380;    // 展开态
+static const int kBallBigH = 352;
 static const int kBallMargin = 14;
 static std::wstring g_exeDir;
 static std::wstring g_rootDir;    // 被挂载的源码目录
@@ -296,6 +296,7 @@ static void CreateMainWindow(const WindowState& st) {
 
 struct ScItem { const wchar_t* label; const wchar_t* type; };
 static const ScItem kScItems[] = {
+    { L"完整打乱", L"333" },
     { L"PLL", L"pll" },
     { L"OLL", L"oll" },
     { L"F2L 单组", L"f2l" },
