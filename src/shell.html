@@ -69,9 +69,8 @@
   <h3 id="mTitle">打开网址</h3>
   <input id="mUrl" spellcheck="false" placeholder="index.local.html 或 https://…">
   <div class="chips">
-    <span data-u="index.local.html">本地 csTimer</span>
-    <span data-u="https://cstimer.net/src/">线上 csTimer</span>
-    <span data-u="https://cstimer.net/">cstimer.net</span>
+    <span data-u="index.local.html">csTimer</span>
+    <span data-u="tutorial/cfop.html">CFOP</span>
   </div>
   <div class="row"><button id="mCancel">取消</button><button class="ok" id="mOk">打开</button></div>
   <p class="tip">相对路径按 shell 所在目录解析；外部站点的 https 地址可能因其防嵌入策略而拒绝显示。</p>
@@ -87,8 +86,7 @@ function load(){
     const s=JSON.parse(localStorage.getItem(KEY));
     if(s && s.tabs && s.tabs.length){ tabs=s.tabs; active=Math.min(s.active||0, tabs.length-1); normalize(); return; }
   }catch(e){}
-  tabs=[ {title:'计时', split:false, ratio:.5, urlA:HOMEPAGE},
-         {title:'统计', split:false, ratio:.5, urlA:HOMEPAGE} ];
+  tabs=[ {title:'计时', split:false, ratio:.5, urlA:HOMEPAGE} ];
   active=0;
 }
 function normalize(){
@@ -164,6 +162,21 @@ function mkPane(page, t, which){
   return pane;
 }
 
+// 去掉重复标签：同一网址、同样分屏状态的标签只留一个（计时/统计 都是同一个 csTimer 页，没意义）
+function dedupe(){
+  const seen=new Set(); const keep=[];
+  tabs.forEach((t,i)=>{
+    const k=[t.urlA, t.split?t.urlB:'', t.split?1:0].join('|');
+    if(seen.has(k)) return;
+    seen.add(k); keep.push({t,i});
+  });
+  if(keep.length!==tabs.length){
+    const ni=keep.findIndex(x=>x.i===active);
+    tabs=keep.map(x=>x.t);
+    active = ni>=0 ? ni : 0;
+  }
+}
+
 function normalizeUrl(u){
   u=(u||'').trim();
   if(!u) return HOMEPAGE;
@@ -230,8 +243,18 @@ function addTab(url){
 }
 
 function shortName(u){
-  try{ const h=new URL(u, location.href); return (h.hostname||'') + (h.pathname!=='/'? h.pathname.split('/').filter(Boolean).pop()||'' : ''); }
-  catch(e){ return String(u).slice(0,18); }
+  const names={ 'cfop.html':'CFOP', 'f2l.html':'F2L', 'oll.html':'OLL', 'pll.html':'PLL',
+                'finger-tricks.html':'手指技巧', 'speed-tips.html':'速拧技巧' };
+  try{
+    const h=new URL(u, location.href);
+    const last=h.pathname.split('/').filter(Boolean).pop()||'';
+    if(names[last]) return names[last];
+    return (h.hostname||'') + (h.pathname!=='/'? last : '');
+  }
+  catch(e){
+    const s=String(u).split('/').filter(Boolean).pop();
+    return names[s] || String(u).slice(0,18);
+  }
 }
 
 // ---------- 网址输入弹窗 ----------
@@ -323,7 +346,7 @@ window.addEventListener('keydown', e=>{
   else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
 });
 
-load(); normalize(); build();
+load(); normalize(); dedupe(); save(); build();
 </script>
 </body>
 </html>
