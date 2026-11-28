@@ -49,6 +49,9 @@ static bool g_ballOpen = false;      // 面板展开时窗口变大
 static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 56/72/92）
 static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
 static int g_themeMode = 0;          // 0=跟随系统 1=浅色 2=深色（记在 window.ini）
+static const int kHotScramble = 1;   // Ctrl+Space 全局热键 ID
+static void TriggerScrambleHotkey();
+static void RegisterScrambleHotkey(HWND hwnd);
 static const int kBallBigW = 380;    // 展开态
 static const int kBallBigH = 352;
 static const int kBallMargin = 14;
@@ -201,6 +204,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ACTIVATEAPP:
         // 主窗失活时球跟着淡出，回到本窗口才出现，避免挡到别的程序
         if (g_ball && g_ballEnabled) ShowWindow(g_ball, wp ? SW_SHOWNA : SW_HIDE);
+        // Ctrl+Space 只在 csTimer 是当前程序时占用，失活就还给系统（否则会顶掉输入法切中英文）
+        if (wp) RegisterScrambleHotkey(hwnd);
+        else UnregisterHotKey(hwnd, kHotScramble);
         return DefWindowProcW(hwnd, msg, wp, lp);
 
     case WM_GETMINMAXINFO: {
@@ -226,7 +232,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SaveState(hwnd, g_topmost);
         return DefWindowProcW(hwnd, msg, wp, lp);
 
+    case WM_HOTKEY:
+        if (wp == kHotScramble) TriggerScrambleHotkey();
+        return 0;
+
     case WM_DESTROY:
+        UnregisterHotKey(hwnd, kHotScramble);
         if (g_ball) {
             DestroyWindow(g_ball);
             g_ball = nullptr;
@@ -288,6 +299,9 @@ static void CreateMainWindow(const WindowState& st) {
     if (st.valid && st.maximized) {
         ShowWindow(g_hwnd, SW_SHOWMAXIMIZED);
     }
+
+    // Ctrl+Space 再抽一条打乱：全局热键（输入法占着这个组合时会降级到 Ctrl+Shift+Space）
+    RegisterScrambleHotkey(g_hwnd);
 }
 
 // ---------------- 悬浮打乱球（原生 GDI+ 绘制，不额外开 WebView2） ----------------
@@ -328,6 +342,9 @@ static RECT g_rcChip[kScCount];
 static void NotifyBallPos();
 static void BallReposition();
 static void BallRedraw(HWND hwnd);
+static void SetBallOpen(HWND hwnd, bool open);
+static void RequestScramble(const std::wstring& type);
+static void ApplyBallState();
 
 static Gdiplus::Font* FontPx(float px, bool bold) {
     return new Gdiplus::Font(L"Microsoft YaHei UI", px,
@@ -584,6 +601,32 @@ static void RequestScramble(const std::wstring& type) {
         L"',0,null,0,null]]);"
         L"})()";
     g_webview->ExecuteScript(js.c_str(), nullptr);
+}
+
+// Ctrl+Space 再抽一条打乱；被输入法占用时降级到 Ctrl+Shift+Space
+static void RegisterScrambleHotkey(HWND hwnd) {
+    UnregisterHotKey(hwnd, kHotScramble);
+    if (RegisterHotKey(hwnd, kHotScramble, MOD_CONTROL, VK_SPACE)) {
+        Log("热键 Ctrl+Space 已注册");
+        return;
+    }
+    if (RegisterHotKey(hwnd, kHotScramble, MOD_CONTROL | MOD_SHIFT, VK_SPACE)) {
+        Log("热键降级为 Ctrl+Shift+Space");
+        return;
+    }
+    Log("热键注册失败 (err %lu)", GetLastError());
+}
+
+// Ctrl+Space：按当前选中的类别直接再抽一条打乱（球收着就先展开）
+static void TriggerScrambleHotkey() {
+    if (!g_ball) return;
+    if (!g_ballEnabled) {
+        g_ballEnabled = true;          // 快捷键是明确动作：把球露出来给人看结果
+        ApplyBallState();
+    }
+    if (g_curItem < 0 || g_curItem >= kScCount) g_curItem = 0;   // 没选过就用第一条（完整打乱）
+    if (!g_ballOpen) SetBallOpen(g_ball, true);
+    RequestScramble(kScItems[g_curItem].type);
 }
 
 static void CopyScramble() {
@@ -860,6 +903,10 @@ static void HandlePageMessage(const std::wstring& json) {
         }
         return;
     }
+    if (json.find(L"\"k\":\"scrGen\"") != std::wstring::npos) {
+        TriggerScrambleHotkey();
+        return;
+    }
     if (json.find(L"\"k\":\"scr\"") != std::wstring::npos) {
         std::wstring txt;
         size_t p = json.find(L"\"t\":\"");
@@ -972,6 +1019,11 @@ static HRESULT InitWebView() {
                                         args->get_VirtualKey(&vk);
                                         if (vk == VK_F12 && g_webview) {
                                             g_webview->OpenDevToolsWindow();
+                                            args->put_Handled(TRUE);
+                                        } else if (vk == VK_SPACE && (GetKeyState(VK_CONTROL) & 0x8000) &&
+                                                   !(GetKeyState(VK_MENU) & 0x8000)) {
+                                            // Ctrl+Space：按当前类别再抽一条打乱
+                                            TriggerScrambleHotkey();
                                             args->put_Handled(TRUE);
                                         } else if (vk == 'T' && (GetKeyState(VK_CONTROL) & 0x8000) &&
                                                    (GetKeyState(VK_MENU) & 0x8000)) {

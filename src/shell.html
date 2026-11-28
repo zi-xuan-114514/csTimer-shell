@@ -384,7 +384,13 @@ window.addEventListener('keydown', e=>{
   else if(e.ctrlKey && e.key==='\\'){ e.preventDefault(); toggleSplit(); }
   else if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); reloadActive(); }
   else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
+  else if(e.ctrlKey && e.code==='Space'){ e.preventDefault(); requestScramble(); }
 });
+
+// Ctrl+Space 兜底：焦点在页面里且事件没被原生截走时，也让原生再抽一条打乱
+function requestScramble(){
+  try{ if(window.chrome && chrome.webview) chrome.webview.postMessage({ k:'scrGen' }); }catch(e){}
+}
 
 // ---------- 设置（与 settings.html 共用一份 localStorage） ----------
 const SKEY='csh_settings_v1';
