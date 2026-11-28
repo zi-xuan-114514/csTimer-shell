@@ -93,6 +93,10 @@ function load(){
 }
 function normalize(){
   tabs.forEach(t=>{
+    // 旧版 save() 把 DOM 节点也 JSON 化了（序列化成 {}），这里清掉这些假对象，否则 lazily 判定会把 {} 当成已建好的页
+    ['page','aMk','bMk','divMk','divNode','fA','fB','pA','pB'].forEach(k=>{
+      if(t[k] && !t[k].nodeType) delete t[k];
+    });
     t.urlA = t.urlA || HOMEPAGE;
     t.urlB = t.urlB || HOMEPAGE;
     if(t.split===undefined) t.split=false;
@@ -100,7 +104,11 @@ function normalize(){
     if(!t.activePane) t.activePane='A';
   });
 }
-function save(){ localStorage.setItem(KEY, JSON.stringify({tabs, active})); }
+function save(){
+  // 只落盘纯数据字段，DOM 引用（page/fA/pA/…）绝不写进 localStorage
+  const plain=tabs.map(t=>({title:t.title, split:!!t.split, ratio:t.ratio, urlA:t.urlA, urlB:t.urlB, activePane:t.activePane||'A'}));
+  localStorage.setItem(KEY, JSON.stringify({tabs:plain, active}));
+}
 
 function el(t,c,a){ const e=document.createElement(t); if(c) e.className=c; if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
 
