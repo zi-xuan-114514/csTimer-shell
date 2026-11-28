@@ -50,8 +50,11 @@ static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 
 static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
 static int g_themeMode = 0;          // 0=跟随系统 1=浅色 2=深色（记在 window.ini）
 static const int kHotScramble = 1;   // Ctrl+Space 全局热键 ID
+static const UINT kCopyDoc = 0x435054; // WM_COPYDATA：第二个实例把 --doc 交给已有实例
+static std::wstring g_pendingDoc;    // WebView 还没就绪时先存着要开的页面
 static void TriggerScrambleHotkey();
 static void RegisterScrambleHotkey(HWND hwnd);
+static void OpenDocTab(const std::wstring& rel);
 static const int kBallBigW = 380;    // 展开态
 static const int kBallBigH = 352;
 static const int kBallMargin = 14;
@@ -231,6 +234,20 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE:
         SaveState(hwnd, g_topmost);
         return DefWindowProcW(hwnd, msg, wp, lp);
+
+    case WM_COPYDATA: {
+        auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
+        if (cds && cds->dwData == kCopyDoc && cds->lpData && cds->cbData > sizeof(wchar_t)) {
+            size_t n = cds->cbData / sizeof(wchar_t);
+            std::wstring rel(reinterpret_cast<const wchar_t*>(cds->lpData), n);
+            while (!rel.empty() && (rel.back() == L'\0' || rel.back() == L'\r' || rel.back() == L'\n'))
+                rel.pop_back();
+            Log("其它实例要开会话页面: %ls", rel.c_str());
+            OpenDocTab(rel);
+            return TRUE;
+        }
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
 
     case WM_HOTKEY:
         if (wp == kHotScramble) TriggerScrambleHotkey();
@@ -603,6 +620,18 @@ static void RequestScramble(const std::wstring& type) {
     g_webview->ExecuteScript(js.c_str(), nullptr);
 }
 
+// 已有实例收到第二个进程的 --doc：交给 shell 的 addTab 开一个标签
+static void OpenDocTab(const std::wstring& rel) {
+    if (!g_webview) { g_pendingDoc = rel; return; }
+    std::wstring esc;
+    for (wchar_t ch : rel) {
+        if (ch == L'\\' || ch == L'\'') esc += L'\\';
+        esc += ch;
+    }
+    std::wstring js = L"try{if(window.addTab)addTab('" + esc + L"');}catch(e){}";
+    g_webview->ExecuteScript(js.c_str(), nullptr);
+}
+
 // Ctrl+Space 再抽一条打乱；被输入法占用时降级到 Ctrl+Shift+Space
 static void RegisterScrambleHotkey(HWND hwnd) {
     UnregisterHotKey(hwnd, kHotScramble);
@@ -934,6 +963,13 @@ static void HandlePageMessage(const std::wstring& json) {
         BallReposition();
         return;
     }
+
+    // 页面已经活着（能发消息），把启动瞬间攒下来的会话页面补开
+    if (!g_pendingDoc.empty()) {
+        std::wstring rel = g_pendingDoc;
+        g_pendingDoc.clear();
+        OpenDocTab(rel);
+    }
 }
 
 // ---------------- WebView2 初始化 ----------------
@@ -1108,6 +1144,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
 
     Options opt = ParseArgs(lpCmdLine ? lpCmdLine : L"");
     g_openDevToolsWhenReady = opt.dev;
+
+    // ---- 单实例：第二个进程只负责叫醒已有窗口，避免 userdata 被占用后黑屏 ----
+    HANDLE singleMutex = CreateMutexW(nullptr, TRUE, L"Local\\CsTimerShell_SingleInstance");
+    bool alreadyRunning = (singleMutex && GetLastError() == ERROR_ALREADY_EXISTS);
+    if (alreadyRunning) {
+        HWND exist = nullptr;
+        for (int i = 0; i < 25 && !exist; i++) {   // 首启时窗口可能还没建出来
+            exist = FindWindowW(L"CsTimerShellWindow", nullptr);
+            if (!exist) Sleep(150);
+        }
+        if (exist) {
+            if (IsIconic(exist)) ShowWindow(exist, SW_RESTORE);
+            else ShowWindow(exist, SW_SHOW);
+            SetForegroundWindow(exist);
+            Log("已有实例在跑，激活它的窗口后退出");
+            if (!opt.doc.empty()) {
+                std::wstring rel = opt.doc;
+                COPYDATASTRUCT cds{};
+                cds.dwData = kCopyDoc;
+                cds.cbData = (DWORD)((rel.size() + 1) * sizeof(wchar_t));
+                cds.lpData = (void*)rel.c_str();
+                SendMessageW(exist, WM_COPYDATA, 0, (LPARAM)&cds);
+            }
+        } else {
+            Log("已有实例在跑，但没找到它的窗口");
+        }
+        if (singleMutex) CloseHandle(singleMutex);
+        return 0;
+    }
 
     WindowState st = LoadState();
     g_topmost = st.topmost;
