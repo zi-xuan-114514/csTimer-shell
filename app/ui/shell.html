@@ -218,7 +218,7 @@ function normalizeUrl(u){
   if(/^(https?:|file:|data:|about:)/i.test(u)) return u;
   // 旧的相对路径（index.local.html / tutorial/xx.html / settings.html）
   u=u.replace(/^\.?\//,'');
-  if(u==='settings.html'||u==='ball.html') return 'https://cstimer.local/_ui/'+u;
+  if(u==='settings.html') return 'https://cstimer.local/_ui/'+u;
   if(u==='index.local.html') return HOMEPAGE;
   if(/^tutorial\//i.test(u)) return 'https://cstimer.local/'+u;
   if(TUT_PAGES.indexOf(u)>=0) return 'https://cstimer.local/tutorial/'+u;
@@ -396,31 +396,17 @@ window.addEventListener('keydown', e=>{
   else if(e.ctrlKey && e.key==='\\'){ e.preventDefault(); toggleSplit(); }
   else if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); reloadActive(); }
   else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
-  else if(e.ctrlKey && e.code==='Space'){ e.preventDefault(); requestScramble(); }
 });
-
-// Ctrl+Space 兜底：焦点在页面里且事件没被原生截走时，也让原生再抽一条打乱
-function requestScramble(){
-  try{ if(window.chrome && chrome.webview) chrome.webview.postMessage({ k:'scrGen' }); }catch(e){}
-}
 
 // ---------- 设置（与 settings.html 共用一份 localStorage） ----------
 const SKEY='csh_settings_v1';
 function getSettings(){
-  const d={ ball:true, ballSize:72, ballPos:{ox:-14,oy:-14}, dedupe:true, theme:0 };
+  const d={ dedupe:true, theme:0 };
   try{
     const raw=JSON.parse(localStorage.getItem(SKEY));
     if(raw) return Object.assign(d, raw);
   }catch(e){}
   return d;
-}
-function pushBall(alsoPos){
-  const s=getSettings();
-  try{
-    if(!(window.chrome && chrome.webview)) return;
-    chrome.webview.postMessage({ k:'ball', on: s.ball===false?0:1, size: Number(s.ballSize||72) });
-    if(alsoPos) chrome.webview.postMessage({ k:'ballPos', ox: Number(s.ballPos.ox), oy: Number(s.ballPos.oy) });
-  }catch(e){}
 }
 function pushTheme(){
   const s=getSettings();
@@ -429,29 +415,6 @@ function pushTheme(){
     chrome.webview.postMessage({ k:'theme', v: Number(s.theme||0) });
   }catch(e){}
 }
-function bindBallPos(){
-  try{
-    if(!(window.chrome && chrome.webview)) return;
-    chrome.webview.addEventListener('message', ev=>{
-      const d=ev.data||{};
-      if(d.k==='ballPos'){
-        const s=getSettings();
-        s.ballPos={ ox:Number(d.ox), oy:Number(d.oy) };
-        localStorage.setItem(SKEY, JSON.stringify(s));
-        // 设置页在 iframe 里，把位置同步给它
-        [...document.querySelectorAll('iframe')].forEach(f=>{
-          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
-        });
-      } else if(d.k==='cfg'){
-        // 球面板里改了“范围/快捷打乱”，把新值同步给设置页
-        [...document.querySelectorAll('iframe')].forEach(f=>{
-          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
-        });
-      }
-    });
-  }catch(e){}
-}
-
 // 子框架（设置页等）拿不到 chrome.webview，由这里统一转发给原生
 window.addEventListener('message', ev=>{
   const p=ev.data;
@@ -461,7 +424,7 @@ window.addEventListener('message', ev=>{
 
 const st=getSettings();
 load(); normalize(); if(st.dedupe!==false) dedupe(); save(); build();
-pushBall(true); pushTheme(); bindBallPos();
+pushTheme();
 </script>
 </body>
 </html>

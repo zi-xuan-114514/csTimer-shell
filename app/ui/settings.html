@@ -37,7 +37,7 @@
   .kitem:first-child,.kitem:nth-child(2){ border-top:none; padding-top:0; }
   .foot{ display:flex; align-items:center; gap:12px; margin-top:20px; }
   .btn{ background:#22262f; color:#c4cbd8; border:1px solid #2e3441; border-radius:9px;
-        padding:8px 16px; font-size:13px; cursor:pointer; }
+        padding:8px 16px; font-size:13px; cursor:pointer; white-space:nowrap; flex-shrink:0; }
   .btn.primary{ background:var(--acc); border-color:#5b7dff; color:#fff; }
   .saved{ color:#6ee7a8; font-size:12.5px; opacity:0; transition:opacity .2s; }
   .saved.on{ opacity:1; }
@@ -84,38 +84,10 @@
     <h2>悬浮打乱球</h2>
     <div class="row">
       <div>
-        <div class="lab">显示悬浮球</div>
-        <div class="hint">关掉后右下角的小球会隐藏，下次启动也不出现。</div>
+        <div class="lab">独立程序 ScrambleBall.exe</div>
+        <div class="hint">球已经从壳里拆出去了：随 csTimer 启动自动唤起、不占任务栏。大小、位置、「仅本窗 / 全局」、<kbd>Ctrl</kbd> + <kbd>Space</kbd> 开关都在球自己的面板里调。</div>
       </div>
-      <div class="sw" id="swBall"><i></i></div>
-    </div>
-    <div class="row">
-      <div>
-        <div class="lab">生效范围</div>
-        <div class="hint">「仅本窗」只在你切回 csTimer 时露球；「全局」切到别的程序也不隐藏。</div>
-      </div>
-      <div class="seg" id="segScope">
-        <button data-v="0">仅本窗</button>
-        <button data-v="1">全局</button>
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <div class="lab">球的大小</div>
-        <div class="hint">只是收起状态那颗球的直径，展开面板尺寸不变。</div>
-      </div>
-      <div class="seg" id="segSize">
-        <button data-v="56">小</button>
-        <button data-v="72">中</button>
-        <button data-v="92">大</button>
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <div class="lab">球的位置</div>
-        <div class="hint">按住球拖动会自动记住（相对窗口右下角）。</div>
-      </div>
-      <button class="btn" id="btnResetPos">回到右下角</button>
+      <button class="btn" id="btnOpenBall">打开球</button>
     </div>
   </div>
 
@@ -134,10 +106,9 @@
     <h2>快捷键</h2>
     <div class="row">
       <div>
-        <div class="lab">启用快捷打乱</div>
-        <div class="hint">关掉后彻底释放 <kbd>Ctrl</kbd> + <kbd>Space</kbd>，不再和其它软件抢这个键。</div>
+        <div class="lab">快捷打乱由悬浮球接管</div>
+        <div class="hint"><kbd>Ctrl</kbd> + <kbd>Space</kbd> 现在由 ScrambleBall.exe 注册和释放，壳不再占用这个组合。</div>
       </div>
-      <div class="sw" id="swHotkey"><i></i></div>
     </div>
     <div class="klist">
       <div class="kitem"><span>再抽一条打乱（当前类别）</span><span><kbd>Ctrl</kbd> + <kbd>Space</kbd></span></div>
@@ -159,7 +130,7 @@
 
 <script>
 const SK = 'csh_settings_v1';
-const DEF = { ball:true, ballSize:72, ballPos:{ ox:-14, oy:-14 }, dedupe:true, theme:0, ballScope:0, hotkey:true };
+const DEF = { dedupe:true, theme:0 };
 let st = Object.assign({}, DEF);
 
 try{
@@ -167,10 +138,8 @@ try{
   if(raw) st = Object.assign({}, DEF, raw);
 }catch(e){}
 
-if(!st.ballPos) st.ballPos = { ox:-14, oy:-14 };
-
 const $ = id => document.getElementById(id);
-const swBall = $('swBall'), swDedupe = $('swDedupe'), swHotkey = $('swHotkey'), segSize = $('segSize'), segScope = $('segScope'), segTheme = $('segTheme'), saved = $('saved');
+const swDedupe = $('swDedupe'), segTheme = $('segTheme'), saved = $('saved');
 
 function post(msg){
   // 设置页一般活在 shell 的 iframe 里，iframe 拿不到 chrome.webview，走父窗口转发
@@ -189,15 +158,7 @@ function persist(){
 }
 
 function paint(){
-  swBall.classList.toggle('on', st.ball !== false);
   swDedupe.classList.toggle('on', st.dedupe !== false);
-  swHotkey.classList.toggle('on', st.hotkey !== false);
-  [...segScope.querySelectorAll('button')].forEach(b=>{
-    b.classList.toggle('on', Number(b.dataset.v) === Number(st.ballScope || 0));
-  });
-  [...segSize.querySelectorAll('button')].forEach(b=>{
-    b.classList.toggle('on', Number(b.dataset.v) === Number(st.ballSize || 72));
-  });
   [...segTheme.querySelectorAll('button')].forEach(b=>{
     b.classList.toggle('on', Number(b.dataset.v) === Number(st.theme || 0));
   });
@@ -207,33 +168,9 @@ function pushTheme(){
   post({ k:'theme', v: Number(st.theme || 0) });
 }
 
-function pushBall(){
-  post({ k:'ball', on: st.ball ? 1 : 0, size: Number(st.ballSize || 72) });
-}
-function pushPos(){
-  post({ k:'ballPos', ox: Number(st.ballPos.ox), oy: Number(st.ballPos.oy) });
-}
-function pushScope(){
-  post({ k:'ballScope', v: Number(st.ballScope || 0) });
-}
-function pushHotkey(){
-  post({ k:'hotkey', on: (st.hotkey !== false) ? 1 : 0 });
-}
-
-swBall.addEventListener('click', ()=>{
-  st.ball = !(st.ball !== false);
-  paint(); persist(); pushBall();
-});
-
 swDedupe.addEventListener('click', ()=>{
   st.dedupe = !(st.dedupe !== false);
   paint(); persist();
-});
-
-segSize.addEventListener('click', e=>{
-  const b = e.target.closest('button'); if(!b) return;
-  st.ballSize = Number(b.dataset.v);
-  paint(); persist(); pushBall();
 });
 
 segTheme.addEventListener('click', e=>{
@@ -242,48 +179,16 @@ segTheme.addEventListener('click', e=>{
   paint(); persist(); pushTheme();
 });
 
-$('btnResetPos').addEventListener('click', ()=>{
-  st.ballPos = { ox:-14, oy:-14 };
-  persist(); pushPos();
-});
-
-segScope.addEventListener('click', e=>{
-  const b = e.target.closest('button'); if(!b) return;
-  st.ballScope = Number(b.dataset.v);
-  paint(); persist(); pushScope();
-});
-
-swHotkey.addEventListener('click', ()=>{
-  st.hotkey = !(st.hotkey !== false);
-  paint(); persist(); pushHotkey();
+$('btnOpenBall').addEventListener('click', ev=>{
+  post({ k:'launchBall' });
+  const b = ev.currentTarget;
+  b.textContent = '已唤起';
+  setTimeout(()=>{ b.textContent = '打开球'; }, 1600);
 });
 
 // 原生那边拖动后回传位置：独立打开走 chrome.webview，嵌在壳里走父窗口转发
-function onNative(d){
-  if(!d) return;
-  if(d.k === 'cfg'){
-    st.ballScope = Number(d.ballScope || 0);
-    st.hotkey = !!Number(d.hotkey || 0);
-    persist(); paint();
-    return;
-  }
-  if(d.k !== 'ballPos') return;
-  st.ballPos = { ox: Number(d.ox), oy: Number(d.oy) };
-  persist();
-}
-if(window.chrome && chrome.webview){
-  chrome.webview.addEventListener('message', ev=> onNative(ev.data || {}));
-}
-window.addEventListener('message', ev=>{
-  const p = ev.data;
-  if(p && p.__from === 'shell') onNative(p.d);
-});
-
 paint();
-pushBall();
-pushPos();
 pushTheme();
-post({ k:'cfgReq' });   // 两个开关以原生为准（ini 里存着），拉回当前值
 </script>
 </body>
 </html>

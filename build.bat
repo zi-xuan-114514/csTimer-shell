@@ -57,7 +57,6 @@ set "UIDST=%~dp0src\_ui"
 if not exist "%UIDST%" mkdir "%UIDST%"
 copy /y app\ui\shell.html "%UIDST%\shell.html" >nul
 copy /y app\ui\settings.html "%UIDST%\settings.html" >nul
-copy /y app\ui\ball.html "%UIDST%\ball.html" >nul
 echo [deploy] shell UI -^> src\_ui
 
 echo.
