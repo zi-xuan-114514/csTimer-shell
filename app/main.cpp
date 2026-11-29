@@ -3,7 +3,8 @@
 // 不依赖本地 HTTP 服务器，也不需要额外的证书。
 //
 // 用法：
-//   csTimerShell.exe                      -> 自动探测 cstimer-src\src 并加载
+//   csTimerShell.exe                      -> 自动探测 src\<网站> 并加载
+//   csTimerShell.exe --site=csTimer       -> 指定 src\ 下的网站目录
 //   csTimerShell.exe --root=D:\path\src   -> 指定源码目录
 //   csTimerShell.exe --url=https://...    -> 直接加载远程地址
 //   csTimerShell.exe --dev                -> 启动后打开 DevTools
@@ -165,6 +166,7 @@ struct Options {
     std::wstring root;
     std::wstring url;
     std::wstring doc;
+    std::wstring site;
     bool dev = false;
 };
 
@@ -187,6 +189,7 @@ static Options ParseArgs(const std::wstring& cmdLine) {
         if (token.rfind(L"--root=", 0) == 0)      o.root = strip(token.substr(7));
         else if (token.rfind(L"--url=", 0) == 0)  o.url = strip(token.substr(6));
         else if (token.rfind(L"--doc=", 0) == 0)  o.doc = strip(token.substr(6));
+        else if (token.rfind(L"--site=", 0) == 0) o.site = strip(token.substr(7));
         else if (token == L"--dev")               o.dev = true;
     }
     return o;
@@ -1327,10 +1330,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
         g_startUrl = opt.url;
         Log("加载远程地址，未挂载本地目录");
     } else {
-        // 目录探测顺序：命令行 > 程序同目录 src\cstimer-src\src > web\ > 同级 cstimer-src\src
+        // 目录探测顺序：--root= > --site= 的 src\<站> > src\csTimer > web\ > 旧布局
         std::wstring root = opt.root;
+        if (root.empty() && !opt.site.empty())
+            root = g_exeDir + L"\\src\\" + opt.site;
         if (root.empty()) {
-            std::wstring a = g_exeDir + L"\\src\\cstimer-src\\src";
+            std::wstring a = g_exeDir + L"\\src\\csTimer";
             std::wstring b = g_exeDir + L"\\web";
             std::wstring c = g_exeDir + L"\\..\\cstimer-src\\src";
             if (fs::is_directory(a)) root = a;

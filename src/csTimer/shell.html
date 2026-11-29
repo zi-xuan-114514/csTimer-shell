@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>csTimer · 标签页</title>
+<style>
+  :root{ --bar:#14161b; --tab:#1b1f27; --tab-on:#232a35; --fg:#e9e9ec; --dim:#8b919c; --edge:#2a3040; --acc:#ffd24a; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#0d0f13; color:var(--fg);
+             font:13px "Segoe UI",system-ui,"Microsoft YaHei",sans-serif; -webkit-user-select:none; user-select:none; }
+
+  #bar{ height:36px; display:flex; align-items:center; gap:4px; padding:0 8px 0 6px;
+        background:var(--bar); border-bottom:1px solid var(--edge); }
+  #tabs{ display:flex; align-items:center; gap:4px; overflow-x:auto; overflow-y:hidden; flex:1; height:100%;
+         scrollbar-width:thin; }
+  #tabs::-webkit-scrollbar{ height:4px; }
+  #tabs::-webkit-scrollbar-thumb{ background:#333a4a; border-radius:2px; }
+
+  .tab{ display:flex; align-items:center; gap:6px; height:26px; padding:0 6px 0 10px; border-radius:7px;
+        background:var(--tab); border:1px solid #222834; cursor:pointer; white-space:nowrap; max-width:220px; }
+  .tab .nm{ overflow:hidden; text-overflow:ellipsis; max-width:160px; }
+  .tab .x{ width:16px; height:16px; line-height:14px; text-align:center; border-radius:4px; color:var(--dim); }
+  .tab .x:hover{ background:#3a2323; color:#ff8a8a; }
+  .tab.on{ background:var(--tab-on); border-color:#3b4457; color:#fff; box-shadow:inset 0 -2px 0 var(--acc); }
+
+  .tool{ width:28px; height:26px; display:flex; align-items:center; justify-content:center;
+         border-radius:7px; background:var(--tab); border:1px solid #222834; color:var(--dim); cursor:pointer;
+         font-size:14px; }
+  .tool:hover{ background:#262e3b; color:#fff; }
+  .tool.err{ color:#ff8a8a; }
+
+  #stage{ position:absolute; top:36px; left:0; right:0; bottom:0; }
+  .page{ position:absolute; inset:0; display:none; }
+  .page.on{ display:flex; }
+  .pane{ position:relative; overflow:hidden; background:#0d0f13; }
+  .pane iframe{ width:100%; height:100%; border:0; display:block; background:#0d0f13; }
+  .div{ width:5px; flex:0 0 5px; cursor:col-resize; background:#171b22; }
+  .div:hover, .div.drag{ background:#33405a; }
+  .pane.hidden{ display:none; }
+  .badge{ position:absolute; right:8px; bottom:8px; font-size:11px; color:#6d7481; pointer-events:none; }
+  .pane.focus::after{ content:''; position:absolute; inset:0; border:1px solid rgba(255,210,74,.45); pointer-events:none; }
+
+  #modal{ position:fixed; inset:0; background:rgba(5,7,10,.6); display:none; align-items:center; justify-content:center; z-index:9; }
+  #modal.on{ display:flex; }
+  .box{ width:520px; background:#161a22; border:1px solid #2b3341; border-radius:12px; padding:18px 18px 14px; box-shadow:0 18px 50px rgba(0,0,0,.5); }
+  .box h3{ margin:0 0 10px; font-size:14px; font-weight:600; color:#e9e9ec; }
+  .box input{ width:100%; background:#0d1015; border:1px solid #2b3341; border-radius:8px; color:#e9e9ec;
+              padding:9px 11px; font-size:13px; font-family:inherit; -webkit-user-select:text; user-select:text; }
+  .box input:focus{ outline:none; border-color:#4b5670; }
+  .box .row{ display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+  .box button{ background:#232a35; color:#e9e9ec; border:1px solid #2f3848; border-radius:8px; padding:7px 14px; font-size:13px; cursor:pointer; }
+  .box button.ok{ background:#2a2413; border-color:#5c4d17; color:var(--acc); }
+  .box .tip{ margin:8px 0 0; font-size:11.5px; color:#7b828e; }
+  .box .chips{ display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .chips span{ font-size:11.5px; color:#9aa1ad; border:1px solid #2a3040; border-radius:6px; padding:3px 8px; cursor:pointer; }
+  .chips span:hover{ color:#fff; border-color:#3d4761; }
+
+  /* ---------- 浅色主题（跟随系统 / 设置里手动切） ---------- */
+  @media (prefers-color-scheme: light){
+    :root{ --bar:#f2f3f6; --tab:#e8eaf0; --tab-on:#ffffff; --fg:#1b1e24; --dim:#6b7280; --edge:#d8dbe2; --acc:#c79200; }
+    html,body{ background:#f6f7f9; color:var(--fg); }
+    #bar{ border-bottom-color:var(--edge); }
+    #tabs::-webkit-scrollbar-thumb{ background:#c9ced8; }
+    .tab{ background:var(--tab); border-color:#d8dbe2; }
+    .tab .x:hover{ background:#fbe9e9; color:#c0392b; }
+    .tab.on{ background:#fff; border-color:#c9cfdb; color:#111; box-shadow:inset 0 -2px 0 var(--acc); }
+    .tool{ background:var(--tab); border-color:#d8dbe2; color:#5c6472; }
+    .tool:hover{ background:#fff; color:#111; }
+    .pane, .pane iframe{ background:#fff; }
+    .div{ background:#e6e8ee; }
+    .div:hover, .div.drag{ background:#cdd3e0; }
+    .badge{ color:#8b93a1; }
+    .pane.focus::after{ border-color:rgba(199,146,0,.5); }
+    #modal{ background:rgba(240,242,246,.72); }
+    .box{ background:#fff; border-color:#d8dbe2; box-shadow:0 18px 50px rgba(0,0,0,.16); }
+    .box h3{ color:#1b1e24; }
+    .box input{ background:#fff; border-color:#d8dbe2; color:#1b1e24; }
+    .box input:focus{ border-color:#9aa4b8; }
+    .box button{ background:#eef0f4; color:#252a33; border-color:#d8dbe2; }
+    .box button.ok{ background:#fff7e0; border-color:#e2c66a; color:#8a6a00; }
+    .box .tip{ color:#7b828e; }
+    .chips span{ color:#6b7280; border-color:#d8dbe2; background:#fff; }
+    .chips span:hover{ color:#111; border-color:#b9c1cf; }
+  }</style>
+</head>
+<body>
+<div id="bar">
+  <div id="tabs"></div>
+  <div class="tool" id="bAdd"  title="新建标签 (Ctrl+T)">＋</div>
+  <div class="tool" id="bUrl"  title="设置当前面板的网址 (Ctrl+L)">🔗</div>
+  <div class="tool" id="bSplit" title="左右分屏 (Ctrl+\)">◫</div>
+  <div class="tool" id="bReload" title="重载当前标签 (Ctrl+R)">↻</div>
+  <div class="tool" id="bSettings" title="设置">⚙</div>
+</div>
+<div id="stage"></div>
+<div id="modal"><div class="box">
+  <h3 id="mTitle">打开网址</h3>
+  <input id="mUrl" spellcheck="false" placeholder="index.local.html 或 https://…">
+  <div class="chips">
+    <span data-u="index.local.html">csTimer</span>
+    <span data-u="tutorial/cfop.html">CFOP</span>
+    <span data-u="settings.html">设置</span>
+  </div>
+  <div class="row"><button id="mCancel">取消</button><button class="ok" id="mOk">打开</button></div>
+  <p class="tip">相对路径按 shell 所在目录解析；外部站点的 https 地址可能因其防嵌入策略而拒绝显示。</p>
+</div></div>
+
+<script>
+const HOMEPAGE='index.local.html';
+const KEY='csh_tabs_v1';
+let tabs=[], active=0;
+
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem(KEY));
+    if(s && s.tabs && s.tabs.length){ tabs=s.tabs; active=Math.min(s.active||0, tabs.length-1); normalize(); return; }
+  }catch(e){}
+  tabs=[ {title:'计时', split:false, ratio:.5, urlA:HOMEPAGE} ];
+  active=0;
+}
+function normalize(){
+  tabs.forEach(t=>{
+    // 旧版 save() 把 DOM 节点也 JSON 化了（序列化成 {}），这里清掉这些假对象，否则 lazily 判定会把 {} 当成已建好的页
+    ['page','aMk','bMk','divMk','divNode','fA','fB','pA','pB'].forEach(k=>{
+      if(t[k] && !t[k].nodeType) delete t[k];
+    });
+    t.urlA = t.urlA || HOMEPAGE;
+    t.urlB = t.urlB || HOMEPAGE;
+    if(t.split===undefined) t.split=false;
+    if(!t.ratio) t.ratio=.5;
+    if(!t.activePane) t.activePane='A';
+  });
+}
+function save(){
+  // 只落盘纯数据字段，DOM 引用（page/fA/pA/…）绝不写进 localStorage
+  const plain=tabs.map(t=>({title:t.title, split:!!t.split, ratio:t.ratio, urlA:t.urlA, urlB:t.urlB, activePane:t.activePane||'A'}));
+  localStorage.setItem(KEY, JSON.stringify({tabs:plain, active}));
+}
+
+function el(t,c,a){ const e=document.createElement(t); if(c) e.className=c; if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+
+function build(){
+  const stage=document.getElementById('stage');
+  stage.innerHTML='';
+  // 懒加载：启动只建当前激活的标签，其余标签第一次点开才建（cubing.js 那几 MB 不再开机就吃）
+  if(tabs[active]) ensurePage(tabs[active]);
+  layout();
+}
+
+// 切到第 i 个标签：第一次切过去时才建页，建过就一直常驻
+function activate(i){
+  if(i<0 || i>=tabs.length) return;
+  active=i;
+  ensurePage(tabs[active]);
+  save(); layout();
+}
+
+// 只为某个标签建 DOM（已有的直接复用，绝不重建，避免 iframe 重载）
+function ensurePage(t){
+  if(t.page) return t.page;
+  const stage=document.getElementById('stage');
+  const page=el('div','page');
+  t.aMk = mkPane(page, t, 'A');
+  t.divMk = el('div','div');
+  t.bMk = mkPane(page, t, 'B');
+  t.page=page;
+  t.divNode=t.divMk;
+  page.appendChild(t.aMk);
+  page.appendChild(t.divMk);
+  page.appendChild(t.bMk);
+  stage.appendChild(page);
+  t.divMk.addEventListener('mousedown', ev=>startDrag(ev, t, page));
+  return page;
+}
+
+function mkPane(page, t, which){
+  const pane=el('div','pane');
+  const u = normalizeUrl(which==='A' ? (t.urlA||HOMEPAGE) : (t.urlB||HOMEPAGE));
+  const f=el('iframe',null,{src:u});
+  pane.appendChild(f);
+  const badge=el('div','badge'); badge.textContent = '';
+  pane.appendChild(badge);
+  t['f'+which]=f; t['p'+which]=pane;
+  pane.addEventListener('mousedown', ()=>{
+    t.activePane = which;
+    t.pA.classList.toggle('focus', which==='A');
+    t.pB.classList.toggle('focus', which==='B' && t.split);
+  });
+  f.addEventListener('load', ()=>{ badge.textContent=''; });
+  f.addEventListener('error', ()=>{ badge.textContent='加载失败'; badge.className='badge err'; });
+  return pane;
+}
+
+// 去掉重复标签：同一网址、同样分屏状态的标签只留一个（计时/统计 都是同一个 csTimer 页，没意义）
+function dedupe(){
+  const seen=new Set(); const keep=[];
+  tabs.forEach((t,i)=>{
+    const k=[t.urlA, t.split?t.urlB:'', t.split?1:0].join('|');
+    if(seen.has(k)) return;
+    seen.add(k); keep.push({t,i});
+  });
+  if(keep.length!==tabs.length){
+    const ni=keep.findIndex(x=>x.i===active);
+    tabs=keep.map(x=>x.t);
+    active = ni>=0 ? ni : 0;
+  }
+}
+
+function normalizeUrl(u){
+  u=(u||'').trim();
+  if(!u) return HOMEPAGE;
+  if(/^(https?:|file:|data:|about:)/i.test(u)) return u;
+  return u.replace(/^\.?\//,'');
+}
+
+function layout(){
+  tabs.forEach((t,i)=>{
+    if(!t.page) return;              // 还没实例化的标签（懒加载），跳过
+    const on = i===active;
+    t.page.classList.toggle('on', on);
+    const showB = on && t.split;
+    t.bMk.classList.toggle('hidden', !showB);
+    t.divMk.style.display = showB ? 'block' : 'none';
+    const r = (t.ratio ?? .5);
+    t.aMk.style.flex = showB ? `0 0 calc(${(r*100).toFixed(2)}% - 2.5px)` : '1 1 auto';
+    t.bMk.style.flex = showB ? `1 1 auto` : '0 0 0';
+    const n = t.split ? 2 : 1;
+    t.page.style.flexDirection='row';
+    t.page.setAttribute('data-panes', n);
+  });
+  renderTabs();
+}
+
+function renderTabs(){
+  const bar=document.getElementById('tabs'); bar.innerHTML='';
+  tabs.forEach((t,i)=>{
+    const d=el('div','tab'+(i===active?' on':''));
+    const nm=el('span','nm'); nm.textContent=t.title || ('标签 '+(i+1));
+    const x=el('span','x'); x.textContent='×';
+    x.addEventListener('mousedown', ev=>{ ev.stopPropagation(); });
+    x.addEventListener('click', ev=>{ ev.stopPropagation(); closeTab(i); });
+    d.appendChild(nm); d.appendChild(x);
+    d.addEventListener('click', ()=> activate(i));
+    d.addEventListener('dblclick', ()=>{
+      const v=prompt('标签名', t.title||'');
+      if(v!==null){ t.title=v.slice(0,20); save(); renderTabs(); }
+    });
+    bar.appendChild(d);
+  });
+  document.getElementById('bSplit').textContent = (tabs[active] && tabs[active].split) ? '▣' : '◫';
+}
+
+function closeTab(i){
+  if(tabs.length===1){ tabs[0].split=false; save(); layout(); return; }
+  const t=tabs[i];
+  // 只拆掉这一个标签的 DOM，其余标签的 iframe 原地保留（不再重载）
+  if(t.page && t.page.parentNode) t.page.parentNode.removeChild(t.page);
+  tabs.splice(i,1);
+  if(i<active) active--;                                   // 关掉前面的标签时下标跟着左移
+  active=Math.max(0, Math.min(active, tabs.length-1));
+  activate(active);
+}
+
+function addTab(url){
+  const t={title: url && url!==HOMEPAGE ? shortName(url) : ('标签 '+(tabs.length+1)),
+           split:false, ratio:.5, urlA: url||HOMEPAGE, urlB:HOMEPAGE, activePane:'A'};
+  tabs.push(t);
+  active=tabs.length-1;
+  ensurePage(t);       // 只新建这一个，已有标签不动
+  layout(); save();
+  setTimeout(()=>{ const f=t.fA; f && f.focus(); }, 60);
+}
+
+function shortName(u){
+  const names={ 'cfop.html':'CFOP', 'f2l.html':'F2L', 'oll.html':'OLL', 'pll.html':'PLL',
+                'finger-tricks.html':'手指技巧', 'speed-tips.html':'速拧技巧', 'settings.html':'设置' };
+  try{
+    const h=new URL(u, location.href);
+    const last=h.pathname.split('/').filter(Boolean).pop()||'';
+    if(names[last]) return names[last];
+    return (h.hostname||'') + (h.pathname!=='/'? last : '');
+  }
+  catch(e){
+    const s=String(u).split('/').filter(Boolean).pop();
+    return names[s] || String(u).slice(0,18);
+  }
+}
+
+// ---------- 网址输入弹窗 ----------
+const modal=document.getElementById('modal');
+const mUrl=document.getElementById('mUrl');
+const mTitle=document.getElementById('mTitle');
+let mResolve=null;
+function openUrlDialog(current, title){
+  mTitle.textContent = title || '打开网址';
+  mUrl.value = current || HOMEPAGE;
+  modal.classList.add('on');
+  setTimeout(()=>{ mUrl.focus(); mUrl.select(); }, 30);
+  return new Promise(res=>{ mResolve=res; });
+}
+function closeDialog(v){
+  modal.classList.remove('on');
+  const r=mResolve; mResolve=null;
+  if(r) r(v);
+}
+document.getElementById('mOk').addEventListener('click', ()=>closeDialog(mUrl.value.trim()));
+document.getElementById('mCancel').addEventListener('click', ()=>closeDialog(null));
+mUrl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); closeDialog(mUrl.value.trim()); } });
+modal.addEventListener('mousedown', e=>{ if(e.target===modal) closeDialog(null); });
+document.querySelectorAll('.chips span').forEach(s=>{
+  s.addEventListener('click', ()=>{ mUrl.value=s.dataset.u; mUrl.focus(); });
+});
+
+async function newTabWithPrompt(){
+  const v=await openUrlDialog(HOMEPAGE, '新建标签：输入网址');
+  if(v===null) return;
+  addTab(v);
+}
+
+// 给当前活动面板换网址
+async function setPaneUrl(){
+  const t=tabs[active]; if(!t) return;
+  const which = (t.split && t.activePane==='B') ? 'B' : 'A';
+  const cur = which==='A' ? t.urlA : t.urlB;
+  const v=await openUrlDialog(cur, '面板 '+which+'：输入网址');
+  if(v===null) return;
+  const nu=normalizeUrl(v);
+  if(which==='A') t.urlA=nu; else t.urlB=nu;
+  t['f'+which].src = nu;
+  save();
+}
+
+function toggleSplit(){
+  const t=tabs[active]; if(!t) return;
+  t.split=!t.split;
+  layout(); save();
+}
+
+function reloadActive(){
+  const t=tabs[active]; if(!t) return;
+  if(t.fA) t.fA.src = t.urlA || HOMEPAGE;
+  if(t.fB) t.fB.src = t.urlB || HOMEPAGE;
+}
+
+function startDrag(ev, t, page){
+  ev.preventDefault();
+  t.divNode.classList.add('drag');
+  const rect=page.getBoundingClientRect();
+  const move=e=>{
+    let r=(e.clientX-rect.left)/rect.width;
+    r=Math.min(.8, Math.max(.2, r));
+    t.ratio=r; layout();
+  };
+  const up=()=>{
+    t.divNode.classList.remove('drag');
+    window.removeEventListener('mousemove', move);
+    window.removeEventListener('mouseup', up);
+    save();
+  };
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+}
+
+document.getElementById('bAdd').addEventListener('click', newTabWithPrompt);
+document.getElementById('bUrl').addEventListener('click', setPaneUrl);
+document.getElementById('bSplit').addEventListener('click', toggleSplit);
+document.getElementById('bReload').addEventListener('click', reloadActive);
+document.getElementById('bSettings').addEventListener('click', openSettings);
+
+// 设置页是常驻入口：已经开着就直接切过去，没有就新开一个标签
+function openSettings(){
+  const SU='settings.html';
+  for(let i=0;i<tabs.length;i++){
+    const t=tabs[i];
+    if(t.urlA===SU || (t.split && t.urlB===SU)){ activate(i); return; }
+  }
+  addTab(SU);
+}
+
+window.addEventListener('keydown', e=>{
+  if(e.ctrlKey && e.key.toLowerCase()==='t'){ e.preventDefault(); newTabWithPrompt(); }
+  else if(e.ctrlKey && e.key.toLowerCase()==='l'){ e.preventDefault(); setPaneUrl(); }
+  else if(e.ctrlKey && e.key.toLowerCase()==='w'){ e.preventDefault(); closeTab(active); }
+  else if(e.ctrlKey && e.key==='\\'){ e.preventDefault(); toggleSplit(); }
+  else if(e.ctrlKey && e.key.toLowerCase()==='r'){ e.preventDefault(); reloadActive(); }
+  else if(e.ctrlKey && e.key==='Tab'){ e.preventDefault(); activate((active+1)%tabs.length); }
+  else if(e.ctrlKey && e.code==='Space'){ e.preventDefault(); requestScramble(); }
+});
+
+// Ctrl+Space 兜底：焦点在页面里且事件没被原生截走时，也让原生再抽一条打乱
+function requestScramble(){
+  try{ if(window.chrome && chrome.webview) chrome.webview.postMessage({ k:'scrGen' }); }catch(e){}
+}
+
+// ---------- 设置（与 settings.html 共用一份 localStorage） ----------
+const SKEY='csh_settings_v1';
+function getSettings(){
+  const d={ ball:true, ballSize:72, ballPos:{ox:-14,oy:-14}, dedupe:true, theme:0 };
+  try{
+    const raw=JSON.parse(localStorage.getItem(SKEY));
+    if(raw) return Object.assign(d, raw);
+  }catch(e){}
+  return d;
+}
+function pushBall(alsoPos){
+  const s=getSettings();
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.postMessage({ k:'ball', on: s.ball===false?0:1, size: Number(s.ballSize||72) });
+    if(alsoPos) chrome.webview.postMessage({ k:'ballPos', ox: Number(s.ballPos.ox), oy: Number(s.ballPos.oy) });
+  }catch(e){}
+}
+function pushTheme(){
+  const s=getSettings();
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.postMessage({ k:'theme', v: Number(s.theme||0) });
+  }catch(e){}
+}
+function bindBallPos(){
+  try{
+    if(!(window.chrome && chrome.webview)) return;
+    chrome.webview.addEventListener('message', ev=>{
+      const d=ev.data||{};
+      if(d.k==='ballPos'){
+        const s=getSettings();
+        s.ballPos={ ox:Number(d.ox), oy:Number(d.oy) };
+        localStorage.setItem(SKEY, JSON.stringify(s));
+        // 设置页在 iframe 里，把位置同步给它
+        [...document.querySelectorAll('iframe')].forEach(f=>{
+          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
+        });
+      } else if(d.k==='cfg'){
+        // 球面板里改了“范围/快捷打乱”，把新值同步给设置页
+        [...document.querySelectorAll('iframe')].forEach(f=>{
+          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
+        });
+      }
+    });
+  }catch(e){}
+}
+
+// 子框架（设置页等）拿不到 chrome.webview，由这里统一转发给原生
+window.addEventListener('message', ev=>{
+  const p=ev.data;
+  if(!p || !p.__cs) return;
+  try{ if(window.chrome && chrome.webview) chrome.webview.postMessage(p.__cs); }catch(e){}
+});
+
+const st=getSettings();
+load(); normalize(); if(st.dedupe!==false) dedupe(); save(); build();
+pushBall(true); pushTheme(); bindBallPos();
+</script>
+</body>
+</html>

@@ -23,14 +23,14 @@ if errorlevel 1 (
 if not exist obj mkdir obj
 
 echo Building...
-rc /nologo /fo obj\app.res src\app.rc
+rc /nologo /fo obj\app.res app\app.rc
 if errorlevel 1 (
   echo [ERROR] resource compile failed
   exit /b 1
 )
 cl /nologo /std:c++17 /utf-8 /EHsc /O2 /W3 /MT /DUNICODE /D_UNICODE ^
   /I"%SDK%\include" ^
-  src\main.cpp ^
+  app\main.cpp ^
   /Fo:obj\ /Fe:csTimerShell.exe ^
   obj\app.res /link /SUBSYSTEM:WINDOWS /MACHINE:X64 /OPT:REF /OPT:ICF ^
   user32.lib gdi32.lib ole32.lib oleaut32.lib ws2_32.lib shell32.lib advapi32.lib ^
@@ -44,13 +44,13 @@ if errorlevel 1 (
 del /q obj\*.obj 2>nul
 
 rem ---- deploy shell.html into runtime root (tabs + split view) ----
-set "RUNROOT=%~dp0src\cstimer-src\src"
+set "RUNROOT=%~dp0src\csTimer"
 if exist "%RUNROOT%" (
-  copy /y src\shell.html "%RUNROOT%\shell.html" >nul
+  copy /y app\shell.html "%RUNROOT%\shell.html" >nul
   echo [deploy] shell.html    -^> %RUNROOT%\shell.html
-  copy /y src\settings.html "%RUNROOT%\settings.html" >nul
+  copy /y app\settings.html "%RUNROOT%\settings.html" >nul
   echo [deploy] settings.html -^> %RUNROOT%\settings.html
-  copy /y src\ball.html "%RUNROOT%\ball.html" >nul
+  copy /y app\ball.html "%RUNROOT%\ball.html" >nul
   echo [deploy] ball.html     -^> %RUNROOT%\ball.html
 )
 

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>速拧技巧 · 本地离线版</title>
+<style>
+:root{--fg:#1c1f24;--dim:#6b7280;--bg:#fff;--soft:#f7f7f8;--line:#e7e7ea;--acc:#7a5cff;--accbg:#f1eefc;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);
+     font:16px/1.78 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+a{color:inherit;text-decoration:none}
+.topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px;
+        height:58px;padding:0 22px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:.2px}
+.brand i{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;
+         background:linear-gradient(135deg,#ffd54a,#7a5cff);color:#fff;font-style:normal;font-size:13px}
+.topnav{display:flex;gap:20px;font-size:14px;color:#3d4148;flex-wrap:wrap}
+.topnav a{padding:4px 2px;border-bottom:2px solid transparent}
+.topnav a.on,.topnav a:hover{border-color:var(--acc);color:#111}
+.topbar .spacer{flex:1}
+.topbar .tag{font-size:12px;color:#8a8f99;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--soft);white-space:nowrap}
+.layout{display:flex;align-items:flex-start}
+.side{position:sticky;top:58px;flex:0 0 262px;width:262px;height:calc(100vh - 58px);
+      overflow:auto;border-right:1px solid var(--line);padding:14px 10px 60px;background:var(--soft);font-size:14px}
+.side::-webkit-scrollbar{width:8px}.side::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:4px}
+.side details{margin:2px 0}
+.side summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
+              padding:8px 10px;border-radius:8px;color:#33373d;font-weight:500}
+.side summary::-webkit-details-marker{display:none}
+.side summary:hover{background:#efeff2}
+.side summary .ar{color:#9aa0aa;font-size:12px;transition:transform .15s}
+.side details[open] summary .ar{transform:rotate(90deg)}
+.side .leaf{display:block;margin:2px 0 2px 14px;padding:7px 10px;border-radius:8px;color:#4b505a;font-size:13.5px}
+.side .leaf:hover{background:#efeff2;color:#111}
+.side .leaf.cur{background:var(--accbg);color:#111;font-weight:600}
+.side .muted{color:#b0b4bd;cursor:default;display:block;margin:2px 0 2px 14px;padding:7px 10px;font-size:13.5px}
+.side .grp{font-weight:600;color:#33373d}
+main{flex:1 1 auto;min-width:0;padding:26px 30px 90px;max-width:900px;margin:0 auto}
+.toc{position:sticky;top:58px;flex:0 0 232px;width:232px;height:calc(100vh - 58px);overflow:auto;
+     padding:16px 8px 60px 16px;border-left:1px solid var(--line);font-size:13px}
+.toc::-webkit-scrollbar{width:8px}.toc::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:4px}
+.toc .t-hd{font-weight:600;color:#33373d;font-size:13px;margin:0 0 8px 6px}
+.toc a{display:block;padding:5px 8px;border-radius:6px;color:#555a63;line-height:1.5}
+.toc a:hover{background:#f3f3f6;color:#111}
+.toc a.h3{margin-left:12px;font-size:12.5px;color:#71767f}
+.toc a.cur{background:var(--accbg);color:#111}
+h1{font-size:30px;margin:0 0 8px;letter-spacing:.3px}
+h2{font-size:21px;margin:40px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 10px;color:#2b3037}
+h4{font-size:15px;margin:20px 0 8px;color:#33373d;background:var(--soft);border-left:3px solid var(--acc);
+   padding:6px 10px;border-radius:0 6px 6px 0}
+p{margin:12px 0}
+ul,ol{margin:12px 0 12px 1.4em;padding:0}
+li{margin:6px 0}
+strong{color:#111}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:15px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:middle}
+th{background:var(--soft);font-weight:600}
+tbody tr:nth-child(even){background:#fcfcfd}
+img{max-width:100%;border-radius:12px;display:block;margin:18px auto}
+code{background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-family:Consolas,monospace;font-size:14px}
+.demo{background:var(--soft);border:1px dashed #d9d9e0;border-radius:10px;
+      padding:10px 14px;color:var(--dim);font-size:13px;margin:12px 0;text-align:center}
+.note{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);
+      color:var(--dim);font-size:13px;line-height:1.8}
+.p3d{margin:18px 0 30px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.p3d-hd{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);background:var(--soft);font-weight:600;font-size:15px}
+.p3d-hd small{font-weight:400;color:#8a8577;font-size:12px}
+.p3d-body{display:flex;gap:16px;padding:16px;flex-wrap:wrap}
+.p3d-stage{width:250px;height:250px;flex:0 0 250px;border-radius:10px;background:#fbfaf7;border:1px solid var(--line)}
+.p3d-ctrl{flex:1 1 240px;min-width:230px;display:flex;flex-direction:column;gap:9px}
+.p3d-ctrl input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:14px/1.4 Consolas,monospace;background:#fbfaf7;color:#1c1f24}
+.p3d-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.p3d-row button{padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1c1f24;font-size:14px;cursor:pointer}
+.p3d-row button:hover{background:var(--soft)}
+.p3d-row button.primary{background:#5b46d6;border-color:#5b46d6;color:#fff}
+.p3d-tip{color:#8a8577;font-size:12px;line-height:1.7}
+.alg-play-btn{margin-left:6px;border:1px solid #e0ddd4;background:#fff;border-radius:6px;width:22px;height:20px;line-height:1;font-size:11px;color:#8a8577;cursor:pointer;vertical-align:middle;padding:0}
+.alg-play-btn:hover{background:#5b46d6;color:#fff;border-color:#5b46d6}
+.case3d{width:300px;height:272px;margin:14px auto;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.case3d:empty::before{content:"滚动到这里自动加载 3D…";display:flex;align-items:center;justify-content:center;height:100%;color:#b0b4bd;font-size:13px}
+@media (max-width:1200px){.side{flex:0 0 218px;width:218px}.toc{flex:0 0 194px;width:194px;font-size:12px}main{padding:22px 20px 80px}}
+@media (max-width:1040px){.toc{display:none}}
+@media (max-width:980px){.side{display:none}main{padding:20px 18px 80px}}
+
+/* ---------- 深色主题：跟随系统 / 由 exe 设置页切换 ---------- */
+@media (prefers-color-scheme: dark){
+  :root{--fg:#e7eaf0;--dim:#9aa1ad;--bg:#14161b;--soft:#1b1e25;--line:#2a2f3a;--acc:#9d8bff;--accbg:#272239;}
+  body{background:var(--bg);color:var(--fg)}
+  .topbar{background:#14161b;border-bottom-color:var(--line)}
+  .topnav{color:#b8bfcc}
+  .topnav a.on,.topnav a:hover{color:#fff}
+  .topbar .tag{color:#9aa1ad}
+  .side{background:var(--soft)}
+  .side::-webkit-scrollbar-thumb,.toc::-webkit-scrollbar-thumb{background:#333a48}
+  .side summary{color:#ccd2dd}
+  .side summary .ar{color:#7d8593}
+  .side summary:hover,.side .leaf:hover{background:#23272f;color:#fff}
+  .side .leaf.cur{background:var(--accbg);color:#e7eaf0}
+  .side .grp{color:#ccd2dd}
+  .toc .t-hd{color:#ccd2dd}
+  .toc a:hover{background:#242833;color:#fff}
+  .toc a.cur{background:var(--accbg);color:#e7eaf0}
+  h4{color:#d6dbe4;background:#1c2029}
+  strong{color:#fff}
+  tbody tr:nth-child(even){background:#191c23}
+  .p3d{background:#181b21}
+  .p3d-stage{background:#101318}
+  .p3d-ctrl input{background:#101318;color:#e7eaf0}
+  .p3d-row button{background:#22262f;color:#e7eaf0;border-color:#2f3542}
+  .p3d-row button:hover{background:#2b303a}
+  .p3d-tip{color:#9aa1ad}
+  .alg-play-btn{background:#22262f;border-color:#2f3542;color:#9aa1ad}
+  .case3d{background:#101318}
+  .case3d:empty::before{color:#6b7382}
+}
+</style></head>
+<body>
+<div class="topbar">
+  <a class="brand" href="cfop.html"><i>Z</i>ZeroPlay 魔方教程</a>
+  <nav class="topnav"><a href="cfop.html">CFOP 方法概述</a>
+<a href="f2l.html">F2L：前两层</a>
+<a href="oll.html">OLL 公式</a>
+<a href="pll.html">PLL 算法</a>
+<a href="finger-tricks.html">手指技巧</a>
+<a href="speed-tips.html" class="on">速拧技巧</a></nav>
+  <span class="spacer"></span>
+  <span class="tag">本地离线 · 无外链</span>
+</div>
+<div class="layout">
+<aside class="side">
+<details><summary><span>法律</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+<details><summary><span>游戏</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+<details open><summary><span class="grp">Rubik’s Cube</span><span class="ar">›</span></summary>
+  <details><summary><span>Beginner Tutorials</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+  <details open><summary><span>Advanced 3x3</span><span class="ar">›</span></summary>
+  <a class="leaf" href="cfop.html">CFOP 方法概述</a>
+<a class="leaf" href="f2l.html">F2L：前两层</a>
+<a class="leaf" href="oll.html">OLL 公式</a>
+<a class="leaf" href="pll.html">PLL 算法</a>
+  </details>
+  <details open><summary><span>Technique &amp; Speed</span><span class="ar">›</span></summary>
+  <a class="leaf" href="finger-tricks.html">手指技巧</a>
+<a class="leaf cur" href="speed-tips.html">速拧技巧</a>
+  </details>
+  <details><summary><span>Advanced Puzzles</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+</details>
+</aside>
+<main>
+
+
+<div class="theme-doc-markdown markdown"><img src="tutorial-assets/i06.jpg" alt="" class="tutorial-banner" style="width:100%;border-radius:12px;margin-bottom:1.5rem">
+<header><h1>速拧技巧</h1></header>
+<p>提高魔方速度不仅仅是转得更快。最大的进步来自于提前规划、减少停顿和有目的地练习。本指南涵盖将休闲玩家与竞技速拧选手区分开来的核心技能。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="十字规划">十字规划</h2>
+<p>十字是 CFOP 还原的第一步，也是唯一可以在<strong>观察时间内完全规划</strong>的部分。掌握十字规划能让你在每次还原中都获得先机。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="充分利用15秒观察时间">充分利用15秒观察时间</h3>
+<p>在比赛中，你在启动计时器前有15秒的观察时间。善用每一秒：</p>
+<ul>
+<li>前5秒：确定4条十字棱块的位置。</li>
+<li>中间5秒：规划完整的十字解法（理想情况下6-8步或更少）。</li>
+<li>最后5秒：在脑中排练步骤并规划第一组 F2L。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="在底面做十字">在底面做十字</h3>
+<p>始终在<strong>底面</strong>（D层）做十字。初学者常在顶面做十字然后翻转魔方，浪费1-2秒并失去方向感。从一开始就在底面做十字，可以在完成十字的同时立即开始寻找 F2L 配对。</p>
+<p><strong>示例：6步十字解法</strong></p>
+<p>从此打乱开始，白色十字仅需6步即可完成：</p>
+<div class="demo">原站这里是 3D 演示；用上方演示台播放对应公式。</div>
+<p><strong>示例：高效5步十字</strong></p>
+<p>通过良好的规划，许多十字可以在5步或更少内完成：</p>
+<div class="demo">原站这里是 3D 演示；用上方演示台播放对应公式。</div>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="闭眼练十字">闭眼练十字</h3>
+<p>这是最好的十字练习方法：</p>
+<ol>
+<li>打乱魔方。</li>
+<li>在观察时间内规划完整的十字解法。</li>
+<li>闭上眼睛，凭记忆执行十字。</li>
+<li>睁开眼睛验证。</li>
+</ol>
+<p>如果十字正确，说明你的规划很扎实。如果不正确，找出你的心算在哪里出了问题。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="色彩中性">色彩中性</h3>
+<p>大多数初学者只学白色十字。<strong>色彩中性</strong>的选手可以从6种颜色中任选一种开始，选择每次打乱中最简单的十字。这通常能在十字上节省2-3步，平均每次还原节省1-2秒。</p>
+<p>要培养色彩中性：</p>
+<ol>
+<li>先增加一种颜色（例如黄色，白色的对面）。</li>
+<li>每次打乱时，规划白色和黄色两个十字，选择步数更少的那个。</li>
+<li>逐步增加更多颜色，直到你能熟练使用全部六种。</li>
+</ol>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="预判lookahead">预判（Lookahead）</h2>
+<p>预判是在<strong>解决当前部分的同时追踪下一个部件</strong>的能力。这是突破速度瓶颈的最重要技能，也是 sub-15 选手和 sub-10 选手之间的分水岭。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="预判的真正含义">预判的真正含义</h3>
+<p>在 F2L 阶段，你每次解决一个角棱配对。没有预判时，流程是：解决配对 - 停顿 - 寻找下一组配对 - 解决配对 - 停顿。这些停顿每次还原累计可达数秒。</p>
+<p>有了预判，当你的双手在执行当前配对的已知公式时，你的眼睛已经在扫描下一组配对的部件。目标是配对之间<strong>零停顿</strong>。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="如何练习预判">如何练习预判</h3>
+<p><strong>慢速还原</strong>是最有效的训练方法：</p>
+<ol>
+<li>将节拍器设置为每秒1-2次转动（60-120 BPM）。</li>
+<li>以这个恒定速度还原 F2L，每个操作对准节拍。</li>
+<li>规则：<strong>你可以转得慢，但绝不能停下来。</strong></li>
+<li>如果你必须停下来寻找下一组配对，说明你转太快了。继续放慢。</li>
+</ol>
+<p>经过几周的练习，你会在保持连续流动的同时自然加速。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="盲拧-f2l-配对练习">盲拧 F2L 配对练习</h3>
+<ol>
+<li>打乱魔方。</li>
+<li>还原十字。</li>
+<li>找到一组 F2L 配对并在脑中规划插入。</li>
+<li>闭上眼睛执行插入。</li>
+<li>睁开眼睛，重复下一组配对。</li>
+</ol>
+<p>这迫使你的大脑在执行前完全规划每次插入，增强真正预判所需的心算追踪能力。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="高效-f2l">高效 F2L</h2>
+<p>F2L（前两层）阶段有最大的优化空间。即使 F2L 效率的微小提升也会在数百次还原中累积。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="避免不必要的整体旋转">避免不必要的整体旋转</h3>
+<p>整体旋转（y, y&#x27;）耗费时间并打断预判。典型初学者的 F2L 有6-8次旋转，高级选手平均只有1-2次。</p>
+<p><strong>示例：不旋转插入后右槽位</strong></p>
+<p>不要用 y&#x27; 旋转后插入前右槽位，而是使用后槽位插入：</p>
+<div class="demo">原站这里是 3D 演示；用上方演示台播放对应公式。</div>
+<p><strong>对比需要旋转的相同配对：</strong></p>
+<div class="demo">原站这里是 3D 演示；用上方演示台播放对应公式。</div>
+<p>第一种方式节省约0.5秒——旋转本身加上换手。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="优先后槽位">优先后槽位</h3>
+<p>将 F2L 配对插入<strong>后右</strong>和<strong>后左</strong>槽位通常更高效，因为：</p>
+<ul>
+<li>R 和 L 操作比 F 操作更快。</li>
+<li>后槽位插入通常需要更少步骤。</li>
+<li>当未解决的部件在你面前可见时，你能保持更好的预判。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="影响下一组配对">影响下一组配对</h3>
+<p>在插入当前 F2L 配对时，你有时可以免费设置下一组配对。例如，如果下一组配对的角块在 U 层，选择当前配对特定的插入角度可能将该角块移到有利位置。</p>
+<p>这是一项进阶技能，但即使仅仅意识到它就能帮助你做出更好的决策。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="多槽位插入">多槽位插入</h3>
+<p>在某些情况下，你可以同时解决两组 F2L 配对，或在解决一组的同时部分设置另一组。这在实践中很少见，但值得在机会出现时加以利用。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="ollpll-识别">OLL/PLL 识别</h2>
+<p>快速识别 OLL 和 PLL 情况可以消除 F2L 和最后一层之间的停顿。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="从两个角度识别">从两个角度识别</h3>
+<p>练习通过同时观察<strong>顶面</strong>和<strong>前面</strong>来识别 OLL 情况。这能在不旋转魔方检查其他面的情况下给你所有需要的信息。</p>
+<p>对于 PLL，检查<strong>前面和右面</strong>（从你标准解题角度可见的两个面）。通过练习，两面识别会变得即时。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="预-auf">预 AUF</h3>
+<p>AUF（Adjust U Face）是你在开始 OLL 或 PLL 公式之前做的 U/U&#x27;/U2 操作，用于正确对齐情况。高级选手在 F2L 的最后一步或识别过程中执行 AUF，与思考时间重叠。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="oll-预测">OLL 预测</h3>
+<p>在最后一组 F2L 插入时，你通常已知4个顶面角块方向中的2-3个。通过追踪你的插入如何影响最后一个角块，你可以在完成 F2L 之前预测 OLL 情况，并以零停顿开始执行 OLL 公式。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="练习计划">练习计划</h2>
+<p>有目的的练习胜过无脑刷时间。合理安排你的练习以获得最大提升。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="每日练习计划45-60分钟">每日练习计划（45-60分钟）</h3>
+<p><strong>十字训练（10分钟）</strong></p>
+<ul>
+<li>打乱、观察时规划十字、只还原十字。</li>
+<li>目标：稳定在2秒以内，闭眼规划。</li>
+<li>追踪你的平均步数。目标6步或更少。</li>
+</ul>
+<p><strong>F2L 慢速还原（15分钟）</strong></p>
+<ul>
+<li>使用节拍器。以恒定转速完成整个 F2L。</li>
+<li>纯粹专注于预判和连续流动。</li>
+<li>不要计时。这里速度不是目标。</li>
+</ul>
+<p><strong>公式训练（10分钟）</strong></p>
+<ul>
+<li>选择2-3个你还在学习的 OLL 或 PLL 公式。</li>
+<li>每个重复20-30次直到形成肌肉记忆。</li>
+<li>然后打乱练习识别 + 执行。</li>
+</ul>
+<p><strong>计时还原（15-20分钟）</strong></p>
+<ul>
+<li>做一组 <strong>ao12</strong>——十二次计时还原，去掉最好和最差的，取剩余十次的平均值。</li>
+<li>记录你的成绩。追踪数周的趋势，而非单次还原。</li>
+<li>每次练习后，回顾你最差的那次还原。哪里出了问题？</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="平均值与追踪">平均值与追踪</h3>
+<ul>
+<li><strong>Ao5</strong>（5次平均）：快速检查当前状态。适合热身。</li>
+<li><strong>Ao12</strong>（12次平均）：标准竞技指标。最可靠的水平指标。</li>
+<li><strong>Ao100</strong>：长期趋势追踪。每周计算以衡量进步。</li>
+</ul>
+<p>使用一个能自动追踪历史记录的计时器应用。看到你的平均值随周下降是强大的动力。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="刻意练习-vs-无脑练习">刻意练习 vs 无脑练习</h3>
+<p>边看电视边做200次还原不会让你变快。刻意练习意味着：</p>
+<ul>
+<li>每次练习选择<strong>一个特定技能</strong>来专注（十字、预判、OLL识别）。</li>
+<li>在每次还原中全神贯注于那个技能。</li>
+<li>分析错误而不是立即重新打乱。</li>
+</ul>
+<p>十次专注的还原胜过一百次自动驾驶的还原。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="比赛技巧">比赛技巧</h2>
+<p>比赛和在家练习是不同的技能。紧张、陌生环境和时间压力都会影响表现。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="充分热身">充分热身</h3>
+<ul>
+<li>提前到场，在你的项目前做20-30次随意还原。</li>
+<li>做公式训练来唤醒肌肉记忆。</li>
+<li>热身时不要试图刷 PB。只是让手动起来。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="还原时保持冷静">还原时保持冷静</h3>
+<ul>
+<li><strong>专注于流畅还原，而不是快速还原。</strong> 强行追求速度会导致失误和卡顿。</li>
+<li>如果你搞砸了一组配对或公式，深呼吸然后继续。不要恐慌或试图加速弥补时间。</li>
+<li>记住：你的比赛平均值会去掉最好和最差的还原，所以一次糟糕的还原不会毁掉你的成绩。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="观察技巧">观察技巧</h3>
+<ul>
+<li>观察时将魔方举到眼睛高度。不要低头看桌子。</li>
+<li>用 y 和 x 旋转高效地查看所有面。</li>
+<li>完全规划你的十字。如果时间允许，定位你的第一组 F2L 配对。</li>
+<li>注意8秒和12秒的警告，合理安排节奏。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="熟悉-stackmat-计时器">熟悉 Stackmat 计时器</h3>
+<ul>
+<li>如果你打算参赛，在家用 Stackmat 计时器练习。手的放置和启停动作与点击手机屏幕不同。</li>
+<li>双手必须平放在垫子上。当你同时抬起双手时计时器启动。</li>
+<li>练习平稳启动，这样你就不会在十字的第一步手忙脚乱。</li>
+</ul>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="硬件">硬件</h2>
+<p>一个好的速拧魔方确实有区别。你不需要最贵的魔方来进步，但从普通品牌魔方升级到现代速拧魔方是你能做的最大单一提升之一。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="什么造就好的速拧魔方">什么造就好的速拧魔方</h3>
+<ul>
+<li><strong>容错性</strong>：魔方应该容忍轻微的对齐偏差而不会卡住。现代魔方可以容错45度或更多。</li>
+<li><strong>顺滑、可控的手感</strong>：不能太快（会过冲）也不能太慢（需要额外力气）。</li>
+<li><strong>稳定性</strong>：魔方在快速转动时应保持形状，不会飞棱或变形。</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="磁力魔方">磁力魔方</h3>
+<p>如今几乎所有竞技选手都使用<strong>磁力魔方</strong>。每个零件内的小磁铁在每90度转动时产生微妙的吸附感，提供：</p>
+<ul>
+<li>高速时更好的控制</li>
+<li>更少的过冲和卡顿</li>
+<li>更舒适的手感</li>
+</ul>
+<p>MoYu、QiYi 和 GAN 等品牌的磁力魔方有各种价位。即使是入门级磁力魔方（低于10美元）也比非磁力的好得多。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="松紧和润滑">松紧和润滑</h3>
+<ul>
+<li><strong>松紧度</strong>控制魔方的松紧手感。更松允许更快转动但降低稳定性。从中等松紧度开始，根据你的转动风格调整。</li>
+<li><strong>润滑</strong>减少摩擦并改变魔方手感。硅基润滑油是标准：<!-- -->
+<ul>
+<li><strong>快速润滑油</strong>用于零件上以提高速度。</li>
+<li><strong>慢速/粘性润滑油</strong>用于核心以提高稳定性。</li>
+<li>每几百次还原或当魔方开始感觉粗糙时重新润滑。</li>
+</ul>
+</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="初学者设置建议">初学者设置建议</h3>
+<ol>
+<li>购买任何现代磁力3阶（MoYu RS3M、QiYi Tornado 或类似产品）。</li>
+<li>第一周保持出厂松紧度以适应魔方。</li>
+<li>如果魔方感觉干燥，添加少量硅基润滑油。</li>
+<li>逐步调整松紧度——每次松四分之一圈，直到找到你喜欢的手感。</li>
+</ol>
+<p>一个调整好的魔方消除了硬件作为变量，让你能完全专注于提高技术。</p></div>
+<div class="note">本地离线副本 · 内容来自 <a href="https://zeroplay.io/zh-Hans/docs/rubik/tutorials/speed-tips" target="_blank">zeroplay.io 魔方教程</a>，仅供个人学习使用；原站内容版权归 ZeroPlay 所有，请勿再分发。</div>
+</main>
+<aside class="toc"><div class="t-hd">本页总览</div>
+<a class="h2" href="#十字规划">十字规划</a>
+<a class="h3" href="#充分利用15秒观察时间">充分利用15秒观察时间</a>
+<a class="h3" href="#在底面做十字">在底面做十字</a>
+<a class="h3" href="#闭眼练十字">闭眼练十字</a>
+<a class="h3" href="#色彩中性">色彩中性</a>
+<a class="h2" href="#预判lookahead">预判（Lookahead）</a>
+<a class="h3" href="#预判的真正含义">预判的真正含义</a>
+<a class="h3" href="#如何练习预判">如何练习预判</a>
+<a class="h3" href="#盲拧-f2l-配对练习">盲拧 F2L 配对练习</a>
+<a class="h2" href="#高效-f2l">高效 F2L</a>
+<a class="h3" href="#避免不必要的整体旋转">避免不必要的整体旋转</a>
+<a class="h3" href="#优先后槽位">优先后槽位</a>
+<a class="h3" href="#影响下一组配对">影响下一组配对</a>
+<a class="h3" href="#多槽位插入">多槽位插入</a>
+<a class="h2" href="#ollpll-识别">OLL/PLL 识别</a>
+<a class="h3" href="#从两个角度识别">从两个角度识别</a>
+<a class="h3" href="#预-auf">预 AUF</a>
+<a class="h3" href="#oll-预测">OLL 预测</a>
+<a class="h2" href="#练习计划">练习计划</a>
+<a class="h3" href="#每日练习计划45-60分钟">每日练习计划（45-60分钟）</a>
+<a class="h3" href="#平均值与追踪">平均值与追踪</a>
+<a class="h3" href="#刻意练习-vs-无脑练习">刻意练习 vs 无脑练习</a>
+<a class="h2" href="#比赛技巧">比赛技巧</a>
+<a class="h3" href="#充分热身">充分热身</a>
+<a class="h3" href="#还原时保持冷静">还原时保持冷静</a>
+<a class="h3" href="#观察技巧">观察技巧</a>
+<a class="h3" href="#熟悉-stackmat-计时器">熟悉 Stackmat 计时器</a>
+<a class="h2" href="#硬件">硬件</a>
+<a class="h3" href="#什么造就好的速拧魔方">什么造就好的速拧魔方</a>
+<a class="h3" href="#磁力魔方">磁力魔方</a>
+<a class="h3" href="#松紧和润滑">松紧和润滑</a>
+<a class="h3" href="#初学者设置建议">初学者设置建议</a>
+</aside>
+</div>
+
+<script type="module">
+import { TwistyPlayer } from './vendor/js/cubing/twisty.js';
+
+const ALG_OK = /^(?:[URFDLBMESxyzurfdlb][2']?\s*)+$/;
+
+// 案例框：滚到附近才实例化（几十个 3D 同时初始化太吃资源）
+function ensureBox(box){
+  if (box.__cp) return Promise.resolve(box.__cp);
+  const alg = (box.dataset.alg || '').trim();
+  if (!alg) return Promise.resolve(null);
+  const cp = new TwistyPlayer({
+    puzzle: '3x3x3', alg,
+    experimentalSetupAlg: box.dataset.inv || '',
+    experimentalSetupAnchor: 'start',
+    background: 'none', controlPanel: 'bottom-row',
+    hintFacelets: 'none', experimentalDragInput: 'auto'
+  });
+  cp.style.width = '100%'; cp.style.height = '100%';
+  box.textContent = ''; box.appendChild(cp); box.__cp = cp;
+  return new Promise(res => setTimeout(() => res(cp), 80));
+}
+
+// 公式后面的 ▶：找到该公式对应的案例框，直接把那段动画放出来
+function findBoxFor(el, alg){
+  let n = el.parentElement;
+  while (n){
+    let s = n.nextElementSibling;
+    while (s){
+      if (s.classList && s.classList.contains('case3d')) return s;
+      s = s.nextElementSibling;
+    }
+    n = n.parentElement;
+  }
+  return null;
+}
+
+document.querySelectorAll('[data-alg]').forEach(el => {
+  if (el.classList.contains('case3d')) return;
+  const alg = (el.getAttribute('data-alg') || '').trim();
+  if (!alg || !ALG_OK.test(alg)) return;
+  const box = findBoxFor(el, alg);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'alg-play-btn'; btn.textContent = '▶';
+  if (box){
+    btn.title = '播放 3D 演示：' + alg;
+    btn.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      ensureBox(box).then(cp => {
+        if (!cp) return;
+        cp.alg = '';
+        setTimeout(() => { cp.tempoScale = 1; cp.alg = alg; cp.play();
+                            box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+      });
+    });
+  } else {
+    btn.disabled = true; btn.title = '这一段没有对应的 3D 案例';
+  }
+  el.parentNode.insertBefore(btn, el.nextSibling);
+});
+
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting){ ensureBox(en.target); io.unobserve(en.target); }
+  });
+}, { rootMargin: '400px' });
+document.querySelectorAll('.case3d').forEach(b => io.observe(b));
+</script>
+
+<script>
+(function(){
+  var heads=[].slice.call(document.querySelectorAll('main h2[id],main h3[id]'));
+  var links={}; document.querySelectorAll('.toc a').forEach(function(a){links[a.getAttribute('href')]=a;});
+  if(!('IntersectionObserver' in window)) return;
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting){
+        document.querySelectorAll('.toc a.cur').forEach(function(x){x.classList.remove('cur');});
+        var a=links['#'+e.target.id]; if(a) a.classList.add('cur');
+      }
+    });
+  },{rootMargin:'-70px 0px -70% 0px'});
+  heads.forEach(function(h){ io.observe(h); });
+})();
+</script>
+
+</body></html>
