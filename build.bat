@@ -43,18 +43,13 @@ if errorlevel 1 (
 
 del /q obj\*.obj 2>nul
 
-rem ---- 合成运行目录：上游基线 -> 本站覆盖层 -> 壳控制页 ----
+rem ---- 运行目录即源：只从上游补进本地缺失的文件，同名一律不覆盖 ----
 set "RUNROOT=%~dp0src\csTimer"
 set "BASE=%~dp0_upstream\csTimer-src\src"
-set "SITE=%~dp0site\csTimer"
 if not exist "%RUNROOT%" mkdir "%RUNROOT%"
 if exist "%BASE%" (
-  robocopy "%BASE%" "%RUNROOT%" /MIR /NFL /NDL /NJH /NJS /R:1 /W:1 >nul
-  echo [sync] upstream   -^> src\csTimer
-)
-if exist "%SITE%" (
-  robocopy "%SITE%" "%RUNROOT%" /E /NFL /NDL /NJH /NJS /R:1 /W:1 >nul
-  echo [sync] site overlay -^> src\csTimer
+  robocopy "%BASE%" "%RUNROOT%" /E /XC /XN /XO /NFL /NDL /NJH /NJS /R:1 /W:1 >nul
+  echo [sync] upstream 补齐漏缺文件 -^> src\csTimer
 )
 
 rem ---- deploy shell.html into runtime root (tabs + split view) ----
