@@ -430,6 +430,11 @@ function bindBallPos(){
         [...document.querySelectorAll('iframe')].forEach(f=>{
           try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
         });
+      } else if(d.k==='cfg'){
+        // 球面板里改了“范围/快捷打乱”，把新值同步给设置页
+        [...document.querySelectorAll('iframe')].forEach(f=>{
+          try{ f.contentWindow.postMessage({ __from:'shell', d }, '*'); }catch(e){}
+        });
       }
     });
   }catch(e){}

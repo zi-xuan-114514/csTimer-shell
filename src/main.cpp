@@ -48,15 +48,20 @@ static HWND g_ball = nullptr;
 static bool g_ballOpen = false;      // 面板展开时窗口变大
 static int g_ballSmall = 72;         // 收起态：一颗球（设置页可改 56/72/92）
 static bool g_ballEnabled = true;    // 设置页可整体关掉悬浮球
+static bool g_ballGlobal = false;    // false=只在本窗口前台时出现；true=全局（主窗失活也不隐藏）
+static bool g_hotkeyEnabled = true;  // 是否启用 Ctrl+Space 快捷打乱
+static bool g_appActive = true;      // 主窗是否正在前台（WM_ACTIVATEAPP 维护）
 static int g_themeMode = 0;          // 0=跟随系统 1=浅色 2=深色（记在 window.ini）
 static const int kHotScramble = 1;   // Ctrl+Space 全局热键 ID
 static const UINT kCopyDoc = 0x435054; // WM_COPYDATA：第二个实例把 --doc 交给已有实例
 static std::wstring g_pendingDoc;    // WebView 还没就绪时先存着要开的页面
 static void TriggerScrambleHotkey();
 static void RegisterScrambleHotkey(HWND hwnd);
+static void NotifyConfig();
+static void ApplyBallState();
 static void OpenDocTab(const std::wstring& rel);
 static const int kBallBigW = 380;    // 展开态
-static const int kBallBigH = 352;
+static const int kBallBigH = 402;
 static const int kBallMargin = 14;
 static std::wstring g_exeDir;
 static std::wstring g_rootDir;    // 被挂载的源码目录
@@ -96,7 +101,7 @@ static WindowState LoadState() {
     if (!f) return st;
     char line[128];
     while (fgets(line, sizeof(line), f)) {
-        int xi = 0, yi = 0, wi = 0, hi = 0, mi = 0, ti = 0, th = 0;
+        int xi = 0, yi = 0, wi = 0, hi = 0, mi = 0, ti = 0, th = 0, bs = 0, hk = 0;
         if (sscanf(line, "x=%d", &xi) == 1) { st.x = xi; continue; }
         if (sscanf(line, "y=%d", &yi) == 1) { st.y = yi; continue; }
         if (sscanf(line, "w=%d", &wi) == 1) { st.w = wi; continue; }
@@ -104,6 +109,8 @@ static WindowState LoadState() {
         if (sscanf(line, "maximized=%d", &mi) == 1) { st.maximized = mi != 0; continue; }
         if (sscanf(line, "topmost=%d", &ti) == 1) { st.topmost = ti != 0; continue; }
         if (sscanf(line, "theme=%d", &th) == 1) { if (th >= 0 && th <= 2) g_themeMode = th; continue; }
+        if (sscanf(line, "ballscope=%d", &bs) == 1) { g_ballGlobal = (bs != 0); continue; }
+        if (sscanf(line, "hotkey=%d", &hk) == 1) { g_hotkeyEnabled = (hk != 0); continue; }
     }
     fclose(f);
 
@@ -134,8 +141,9 @@ static void SaveState(HWND hwnd, bool topmost) {
 
     FILE* f = _wfopen(StatePath().c_str(), L"w");
     if (!f) return;
-    fprintf(f, "x=%d\ny=%d\nw=%d\nh=%d\nmaximized=%d\ntopmost=%d\ntheme=%d\n",
-            rc.left, rc.top, w, h, maxed ? 1 : 0, topmost ? 1 : 0, g_themeMode);
+    fprintf(f, "x=%d\ny=%d\nw=%d\nh=%d\nmaximized=%d\ntopmost=%d\ntheme=%d\nballscope=%d\nhotkey=%d\n",
+            rc.left, rc.top, w, h, maxed ? 1 : 0, topmost ? 1 : 0, g_themeMode,
+            g_ballGlobal ? 1 : 0, g_hotkeyEnabled ? 1 : 0);
     fclose(f);
 }
 
@@ -195,7 +203,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_controller->put_Bounds(rc);
         }
         if (g_ball) {
-            if (wp == SIZE_MINIMIZED || !g_ballEnabled) ShowWindow(g_ball, SW_HIDE);
+            if (wp == SIZE_MINIMIZED || !g_ballEnabled || (!g_ballGlobal && !g_appActive))
+                ShowWindow(g_ball, SW_HIDE);
             else { ShowWindow(g_ball, SW_SHOWNA); BallReposition(); }
         }
         return 0;
@@ -205,10 +214,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_ACTIVATEAPP:
-        // 主窗失活时球跟着淡出，回到本窗口才出现，避免挡到别的程序
-        if (g_ball && g_ballEnabled) ShowWindow(g_ball, wp ? SW_SHOWNA : SW_HIDE);
-        // Ctrl+Space 只在 csTimer 是当前程序时占用，失活就还给系统（否则会顶掉输入法切中英文）
-        if (wp) RegisterScrambleHotkey(hwnd);
+        g_appActive = (wp != 0);
+        // 默认只在 csTimer 是前台时露球，避免挡到别的程序；选了“全局”就一直挂着
+        if (g_ball && g_ballEnabled) {
+            if (wp || g_ballGlobal) ShowWindow(g_ball, SW_SHOWNA);
+            else ShowWindow(g_ball, SW_HIDE);
+        }
+        // Ctrl+Space 只在 csTimer 是当前程序时占用，失活就还给系统；开关关掉时一律不占
+        if (g_hotkeyEnabled && wp) RegisterScrambleHotkey(hwnd);
         else UnregisterHotKey(hwnd, kHotScramble);
         return DefWindowProcW(hwnd, msg, wp, lp);
 
@@ -354,6 +367,7 @@ static int g_ballOffX = -14;
 static int g_ballOffY = -14;
 
 static RECT g_rcBall{}, g_rcPanel{}, g_rcClose{}, g_rcAgain{}, g_rcCopy{}, g_rcScr{};
+static RECT g_rcScopeWin{}, g_rcScopeAll{}, g_rcHotSw{};
 static RECT g_rcChip[kScCount];
 
 static void NotifyBallPos();
@@ -430,9 +444,21 @@ static void BallLayout(int w, int h) {
         x += cw + gap;
     }
     int scrTop = y + hgt + 10;
-    SetRect(&g_rcScr, left, scrTop, right, g_rcPanel.bottom - 46);
 
     int btnTop = g_rcPanel.bottom - 38;
+    int rowHotTop = btnTop - 8 - 26;
+    int rowScopeTop = rowHotTop - 6 - 26;
+    SetRect(&g_rcScr, left, scrTop, right, rowScopeTop - 8);
+
+    // 第一行左：范围（右侧两段按钮）
+    int allW = EstimateTextW(L"全局", 12.5f, false) + 18;
+    int winW = EstimateTextW(L"仅本窗", 12.5f, false) + 18;
+    SetRect(&g_rcScopeAll, right - allW, rowScopeTop, right, rowScopeTop + 26);
+    SetRect(&g_rcScopeWin, right - allW - 6 - winW, rowScopeTop, right - allW - 6, rowScopeTop + 26);
+
+    // 第二行右：Ctrl+Space 开关
+    SetRect(&g_rcHotSw, right - 44, rowHotTop + 1, right, rowHotTop + 25);
+
     int btnW = (right - left - 8) / 2;
     SetRect(&g_rcAgain, left, btnTop, left + btnW, g_rcPanel.bottom - 10);
     SetRect(&g_rcCopy, left + btnW + 8, btnTop, right, g_rcPanel.bottom - 10);
@@ -526,6 +552,36 @@ static void DrawPanel(Gdiplus::Graphics& g) {
                      &fmt, &br);
         delete f;
     }
+
+    // ---- 设置两行：球的范围 / 快捷打乱 ----
+    int pleft = g_rcPanel.left + 12;
+
+    RECT labA{ pleft, g_rcScopeWin.top, g_rcScopeWin.left - 8, g_rcScopeWin.bottom };
+    DrawTextLine(g, L"悬浮球范围", labA, Gdiplus::Color(255, 150, 158, 173), 12.5f, false);
+
+    RECT labB{ pleft, g_rcHotSw.top, g_rcHotSw.left - 8, g_rcHotSw.bottom };
+    DrawTextLine(g, L"快捷打乱 Ctrl+Space", labB, Gdiplus::Color(255, 150, 158, 173), 12.5f, false);
+
+    auto seg = [&](const RECT& r, const wchar_t* s, bool on) {
+        FillRoundRect(g, r, 8.0f,
+                      on ? Gdiplus::Color(255, 61, 101, 255) : Gdiplus::Color(13, 255, 255, 255),
+                      on ? Gdiplus::Color(255, 109, 147, 255) : Gdiplus::Color(26, 255, 255, 255));
+        DrawTextLine(g, s, r,
+                     on ? Gdiplus::Color(255, 255, 255, 255) : Gdiplus::Color(255, 200, 206, 218),
+                     12.0f, false, Gdiplus::StringAlignmentCenter);
+    };
+    seg(g_rcScopeWin, L"仅本窗", !g_ballGlobal);
+    seg(g_rcScopeAll, L"全局", g_ballGlobal);
+
+    FillRoundRect(g, g_rcHotSw, 12.0f,
+                  g_hotkeyEnabled ? Gdiplus::Color(255, 61, 101, 255) : Gdiplus::Color(255, 43, 48, 59),
+                  g_hotkeyEnabled ? Gdiplus::Color(255, 109, 147, 255) : Gdiplus::Color(255, 52, 59, 73));
+    int kd = g_rcHotSw.bottom - g_rcHotSw.top - 4;
+    RECT knob = g_rcHotSw;
+    knob.top += 2; knob.bottom -= 2;
+    if (g_hotkeyEnabled) { knob.left = g_rcHotSw.right - kd - 2; knob.right = g_rcHotSw.right - 2; }
+    else                { knob.left = g_rcHotSw.left + 2; knob.right = g_rcHotSw.left + kd + 2; }
+    FillRoundRect(g, knob, kd / 2.0f, Gdiplus::Color(255, 223, 228, 238), Gdiplus::Color(0, 0, 0, 0));
 
     FillRoundRect(g, g_rcAgain, 10.0f,
                   Gdiplus::Color(255, 61, 101, 255), Gdiplus::Color(255, 109, 147, 255));
@@ -635,6 +691,7 @@ static void OpenDocTab(const std::wstring& rel) {
 // Ctrl+Space 再抽一条打乱；被输入法占用时降级到 Ctrl+Shift+Space
 static void RegisterScrambleHotkey(HWND hwnd) {
     UnregisterHotKey(hwnd, kHotScramble);
+    if (!g_hotkeyEnabled) { Log("热键已关闭，不注册"); return; }
     if (RegisterHotKey(hwnd, kHotScramble, MOD_CONTROL, VK_SPACE)) {
         Log("热键 Ctrl+Space 已注册");
         return;
@@ -709,6 +766,26 @@ static void BallReposition() {
                  SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
+static void SetBallScope(bool global) {
+    if (g_ballGlobal == global) return;
+    g_ballGlobal = global;
+    ApplyBallState();
+    SaveState(g_hwnd, g_topmost);
+    NotifyConfig();
+    Log("悬浮球范围: %s", global ? "全局" : "仅本窗口");
+}
+
+static void SetHotkey(bool on) {
+    if (g_hotkeyEnabled == on) return;
+    g_hotkeyEnabled = on;
+    if (on) { if (g_appActive) RegisterScrambleHotkey(g_hwnd); }
+    else UnregisterHotKey(g_hwnd, kHotScramble);
+    SaveState(g_hwnd, g_topmost);
+    NotifyConfig();
+    BallRedraw(g_ball);
+    Log("快捷打乱: %s", on ? "on" : "off");
+}
+
 static LRESULT CALLBACK BallWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_MOUSEACTIVATE:
@@ -759,6 +836,9 @@ static LRESULT CALLBACK BallWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (!g_ballOpen) return 0;
         if (PtInRect(&g_rcClose, pt)) { SetBallOpen(hwnd, false); return 0; }
+        if (PtInRect(&g_rcScopeWin, pt)) { SetBallScope(false); return 0; }
+        if (PtInRect(&g_rcScopeAll, pt)) { SetBallScope(true); return 0; }
+        if (PtInRect(&g_rcHotSw, pt)) { SetHotkey(!g_hotkeyEnabled); return 0; }
         for (int i = 0; i < kScCount; i++) {
             if (PtInRect(&g_rcChip[i], pt)) {
                 g_curItem = i;
@@ -905,7 +985,7 @@ static int PickInt(const std::wstring& json, const wchar_t* key, int defVal) {
 
 static void ApplyBallState() {
     if (!g_ball) return;
-    if (g_ballEnabled) {
+    if (g_ballEnabled && (g_appActive || g_ballGlobal)) {
         ShowWindow(g_ball, SW_SHOWNA);
         BallReposition();
         BallRedraw(g_ball);
@@ -918,6 +998,15 @@ static void NotifyBallPos() {
     if (!g_webview) return;
     wchar_t buf[160];
     swprintf(buf, 160, L"{\"k\":\"ballPos\",\"ox\":%d,\"oy\":%d}", g_ballOffX, g_ballOffY);
+    g_webview->PostWebMessageAsJson(buf);
+}
+
+// 把两个开关的当前值回给页面，让设置页跟着刷新
+static void NotifyConfig() {
+    if (!g_webview) return;
+    wchar_t buf[160];
+    swprintf(buf, 160, L"{\"k\":\"cfg\",\"ballScope\":%d,\"hotkey\":%d}",
+             g_ballGlobal ? 1 : 0, g_hotkeyEnabled ? 1 : 0);
     g_webview->PostWebMessageAsJson(buf);
 }
 
@@ -934,6 +1023,10 @@ static void HandlePageMessage(const std::wstring& json) {
     }
     if (json.find(L"\"k\":\"scrGen\"") != std::wstring::npos) {
         TriggerScrambleHotkey();
+        return;
+    }
+    if (json.find(L"\"k\":\"cfgReq\"") != std::wstring::npos) {
+        NotifyConfig();
         return;
     }
     if (json.find(L"\"k\":\"scr\"") != std::wstring::npos) {
@@ -955,6 +1048,23 @@ static void HandlePageMessage(const std::wstring& json) {
         if (size >= 44 && size <= 128) g_ballSmall = size;
         g_ballEnabled = (on != 0);
         ApplyBallState();
+        return;
+    }
+    if (json.find(L"\"k\":\"ballScope\"") != std::wstring::npos) {
+        int v = PickInt(json, L"v", g_ballGlobal ? 1 : 0);
+        g_ballGlobal = (v != 0);
+        ApplyBallState();
+        SaveState(g_hwnd, g_topmost);
+        Log("悬浮球范围: %s", g_ballGlobal ? "全局" : "仅本窗口");
+        return;
+    }
+    if (json.find(L"\"k\":\"hotkey\"") != std::wstring::npos) {
+        int on = PickInt(json, L"on", g_hotkeyEnabled ? 1 : 0);
+        g_hotkeyEnabled = (on != 0);
+        if (g_hotkeyEnabled) { if (g_appActive) RegisterScrambleHotkey(g_hwnd); }
+        else UnregisterHotKey(g_hwnd, kHotScramble);
+        SaveState(g_hwnd, g_topmost);
+        Log("快捷打乱: %s", g_hotkeyEnabled ? "on" : "off");
         return;
     }
     if (json.find(L"\"k\":\"ballPos\"") != std::wstring::npos) {
