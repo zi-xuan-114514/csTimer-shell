@@ -693,26 +693,14 @@ static void OpenDocTab(const std::wstring& rel) {
     g_webview->ExecuteScript(js.c_str(), nullptr);
 }
 
-// Ctrl+Space 再抽一条打乱；被输入法占用时降级到 Ctrl+Shift+Space
+// 打乱热键已移交给独立的 ScrambleBall.exe，壳侧只做"确保释放"，避免两个进程抢 Ctrl+Space
 static void RegisterScrambleHotkey(HWND hwnd) {
     UnregisterHotKey(hwnd, kHotScramble);
-    if (!g_hotkeyEnabled) { Log("热键已关闭，不注册"); return; }
-    if (RegisterHotKey(hwnd, kHotScramble, MOD_CONTROL, VK_SPACE)) {
-        Log("热键 Ctrl+Space 已注册");
-        return;
-    }
-    if (RegisterHotKey(hwnd, kHotScramble, MOD_CONTROL | MOD_SHIFT, VK_SPACE)) {
-        Log("热键降级为 Ctrl+Shift+Space");
-        return;
-    }
-    Log("热键注册失败 (err %lu)", GetLastError());
 }
 
-// 按当前设置同步热键：开关开 + (全局球 或 本窗在前台) = 占用；否则释放
+// 同上：热键归属球程序，壳不再注册
 static void SyncHotkey() {
-    if (!g_hwnd) return;
-    if (g_hotkeyEnabled && (g_appActive || g_ballGlobal)) RegisterScrambleHotkey(g_hwnd);
-    else UnregisterHotKey(g_hwnd, kHotScramble);
+    if (g_hwnd) UnregisterHotKey(g_hwnd, kHotScramble);
 }
 
 // Ctrl+Space：按当前选中的类别直接再抽一条打乱（球收着就先展开）
@@ -947,36 +935,25 @@ static LRESULT CALLBACK BallWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// 悬浮球已拆成独立程序：这里只负责把它唤起（单实例，已在跑就静默退出）
 static void CreateBallWindow() {
-    WNDCLASSEXW wc{};
-    wc.cbSize = sizeof(wc);
-    wc.lpfnWndProc = BallWndProc;
-    wc.hInstance = GetModuleHandleW(nullptr);
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"CsTimerBallWindow";
-    wc.hbrBackground = nullptr;
-    RegisterClassExW(&wc);
-
-    RECT rc{};
-    GetClientRect(g_hwnd, &rc);
-    POINT p{ rc.right - kBallMargin, rc.bottom - kBallMargin };
-    ClientToScreen(g_hwnd, &p);
-
-    int x = p.x - g_ballSmall, y = p.y - g_ballSmall;
-    g_ball = CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
-        wc.lpszClassName, L"", WS_POPUP,
-        x, y, g_ballSmall, g_ballSmall,
-        g_hwnd,                       // owner = 主窗口：只压在本窗口上
-        nullptr, wc.hInstance, nullptr);
-    if (!g_ball) {
-        Log("悬浮球窗口创建失败: %lu", GetLastError());
+    std::wstring exe = g_exeDir + L"\\ScrambleBall.exe";
+    if (!fs::exists(exe)) {
+        Log("未找到 ScrambleBall.exe，跳过悬浮球");
         return;
     }
-    ShowWindow(g_ball, SW_SHOWNA);
-    ApplyBallTopmost();
-    BallReposition();
-    BallRedraw(g_ball);
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::wstring work = g_exeDir;
+    if (CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0,
+                       nullptr, work.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        Log("已唤起 ScrambleBall.exe");
+    } else {
+        Log("唤起 ScrambleBall.exe 失败: %lu", GetLastError());
+    }
 }
 
 // ---------------- 外观主题：深色 / 浅色 / 跟随系统 ----------------

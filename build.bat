@@ -63,4 +63,11 @@ echo [deploy] shell UI -^> src\_ui
 echo.
 echo [OK] %~dp0csTimerShell.exe
 for %%F in (csTimerShell.exe) do echo      size: %%~zF bytes
+
+rem ---- 附属悬浮球（独立 exe，最后编译；它会切换 cwd，之后的步骤都用绝对路径）----
+if exist "%~dp0ball\build_ball.bat" (
+  echo.
+  call "%~dp0ball\build_ball.bat"
+)
+
 exit /b 0

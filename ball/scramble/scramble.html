@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scramble worker host</title>
+<script>
+// 隐藏的 WebView2 页面：只负责跑 csTimer 官方打乱 Worker，把结果回传原生
+const w = new Worker('js/cstimer.js');
+w.onmessage = function (e) {
+  const d = e.data;
+  if (d && d[1] === 'scramble') {
+    try { chrome.webview.postMessage({ k: 'scr', t: ('' + d[2]).trim() }); } catch (_) {}
+  }
+};
+w.onerror = function (e) {
+  try { chrome.webview.postMessage({ k: 'err', t: '' + (e.message || 'worker error') }); } catch (_) {}
+};
+function __gen(type) {
+  w.postMessage([1, 'scramble', [type || '333', 0, null, 0, null]]);
+}
+try { chrome.webview.postMessage({ k: 'ready' }); } catch (_) {}
+</script>
