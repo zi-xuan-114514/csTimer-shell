@@ -1327,13 +1327,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
         g_startUrl = opt.url;
         Log("加载远程地址，未挂载本地目录");
     } else {
-        // 目录探测顺序：命令行 > 程序同目录 web\ > 同级 cstimer-src\src
+        // 目录探测顺序：命令行 > 程序同目录 src\cstimer-src\src > web\ > 同级 cstimer-src\src
         std::wstring root = opt.root;
         if (root.empty()) {
-            std::wstring a = g_exeDir + L"\\web";
-            std::wstring b = g_exeDir + L"\\..\\cstimer-src\\src";
+            std::wstring a = g_exeDir + L"\\src\\cstimer-src\\src";
+            std::wstring b = g_exeDir + L"\\web";
+            std::wstring c = g_exeDir + L"\\..\\cstimer-src\\src";
             if (fs::is_directory(a)) root = a;
             else if (fs::is_directory(b)) root = b;
+            else if (fs::is_directory(c)) root = c;
         }
 
         if (!root.empty() && fs::is_directory(root)) {

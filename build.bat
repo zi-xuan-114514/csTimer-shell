@@ -44,7 +44,7 @@ if errorlevel 1 (
 del /q obj\*.obj 2>nul
 
 rem ---- deploy shell.html into runtime root (tabs + split view) ----
-set "RUNROOT=%~dp0..\cstimer-src\src"
+set "RUNROOT=%~dp0src\cstimer-src\src"
 if exist "%RUNROOT%" (
   copy /y src\shell.html "%RUNROOT%\shell.html" >nul
   echo [deploy] shell.html    -^> %RUNROOT%\shell.html
