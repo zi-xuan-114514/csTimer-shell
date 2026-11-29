@@ -6,3 +6,4 @@ _check.png
 *.png
 shell.log
 _upstream/
+src/_ui/

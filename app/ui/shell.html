@@ -95,18 +95,18 @@
 <div id="stage"></div>
 <div id="modal"><div class="box">
   <h3 id="mTitle">打开网址</h3>
-  <input id="mUrl" spellcheck="false" placeholder="index.local.html 或 https://…">
+  <input id="mUrl" spellcheck="false" placeholder="https://cstimer.local/ 或 https://…">
   <div class="chips">
-    <span data-u="index.local.html">csTimer</span>
-    <span data-u="tutorial/cfop.html">CFOP</span>
-    <span data-u="settings.html">设置</span>
+    <span data-u="https://cstimer.local/csTimer/index.local.html">csTimer</span>
+    <span data-u="https://cstimer.local/tutorial/cfop.html">CFOP</span>
+    <span data-u="https://cstimer.local/_ui/settings.html">设置</span>
   </div>
   <div class="row"><button id="mCancel">取消</button><button class="ok" id="mOk">打开</button></div>
   <p class="tip">相对路径按 shell 所在目录解析；外部站点的 https 地址可能因其防嵌入策略而拒绝显示。</p>
 </div></div>
 
 <script>
-const HOMEPAGE='index.local.html';
+const HOMEPAGE='https://cstimer.local/csTimer/index.local.html';
 const KEY='csh_tabs_v1';
 let tabs=[], active=0;
 
@@ -206,11 +206,23 @@ function dedupe(){
   }
 }
 
+const TUT_PAGES=['cfop.html','f2l.html','oll.html','pll.html','finger-tricks.html','speed-tips.html'];
+const SHELL_SETTINGS='https://cstimer.local/_ui/settings.html';
 function normalizeUrl(u){
   u=(u||'').trim();
   if(!u) return HOMEPAGE;
+  // 历史数据里可能有旧主机/旧路径写法的地址，统一归一到现在的单主机布局
+  u=u.replace('https://tutorial.local/','https://cstimer.local/tutorial/')
+     .replace('https://shell.local/','https://cstimer.local/_ui/')
+     .replace('https://cstimer.local/index.local.html','https://cstimer.local/csTimer/index.local.html');
   if(/^(https?:|file:|data:|about:)/i.test(u)) return u;
-  return u.replace(/^\.?\//,'');
+  // 旧的相对路径（index.local.html / tutorial/xx.html / settings.html）
+  u=u.replace(/^\.?\//,'');
+  if(u==='settings.html'||u==='ball.html') return 'https://cstimer.local/_ui/'+u;
+  if(u==='index.local.html') return HOMEPAGE;
+  if(/^tutorial\//i.test(u)) return 'https://cstimer.local/'+u;
+  if(TUT_PAGES.indexOf(u)>=0) return 'https://cstimer.local/tutorial/'+u;
+  return 'https://cstimer.local/csTimer/'+u;
 }
 
 function layout(){
@@ -272,7 +284,7 @@ function addTab(url){
 }
 
 function shortName(u){
-  const names={ 'cfop.html':'CFOP', 'f2l.html':'F2L', 'oll.html':'OLL', 'pll.html':'PLL',
+  const names={ 'index.local.html':'csTimer', 'cfop.html':'CFOP', 'f2l.html':'F2L', 'oll.html':'OLL', 'pll.html':'PLL',
                 'finger-tricks.html':'手指技巧', 'speed-tips.html':'速拧技巧', 'settings.html':'设置' };
   try{
     const h=new URL(u, location.href);
@@ -369,10 +381,10 @@ document.getElementById('bSettings').addEventListener('click', openSettings);
 
 // 设置页是常驻入口：已经开着就直接切过去，没有就新开一个标签
 function openSettings(){
-  const SU='settings.html';
+  const SU=SHELL_SETTINGS;
   for(let i=0;i<tabs.length;i++){
     const t=tabs[i];
-    if(t.urlA===SU || (t.split && t.urlB===SU)){ activate(i); return; }
+    if(normalizeUrl(t.urlA)===SU || (t.split && normalizeUrl(t.urlB)===SU)){ activate(i); return; }
   }
   addTab(SU);
 }

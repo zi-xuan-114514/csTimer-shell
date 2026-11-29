@@ -35,7 +35,7 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 
-static const wchar_t* kVirtualHost = L"cstimer.local";
+static const wchar_t* kVirtualHost = L"cstimer.local";   // 本地站点根（src\ 整个目录挂成一个主机）
 static const int kDefaultW = 1040;
 static const int kDefaultH = 720;
 
@@ -66,7 +66,9 @@ static const int kBallBigW = 380;    // 展开态
 static const int kBallBigH = 402;
 static const int kBallMargin = 14;
 static std::wstring g_exeDir;
-static std::wstring g_rootDir;    // 被挂载的源码目录
+static std::wstring g_rootDir;    // 映射根目录（src\；--root 时为其指定目录）
+static std::wstring g_uiDir;      // 壳页部署目录（src\_ui）
+static std::wstring g_tutDir;     // 教程站目录（src\tutorial）
 static std::wstring g_startUrl;   // 最终要导航到的地址
 static bool g_openDevToolsWhenReady = false;
 static bool g_topmost = false;
@@ -1229,17 +1231,15 @@ static HRESULT InitWebView() {
                             if (!g_rootDir.empty()) CreateBallWindow();
 
                             // 把本地目录挂成 https 虚拟主机，避免 Chromium 对 http 的 HTTPS 升级
+                            // 整个 src\ 挂到一个主机下：同源才能共享 localStorage（浏览器会对跨站 iframe 做存储分区）
                             if (!g_rootDir.empty()) {
                                 ComPtr<ICoreWebView2_3> wv3;
                                 if (SUCCEEDED(g_webview.As(&wv3))) {
                                     HRESULT mhr = wv3->SetVirtualHostNameToFolderMapping(
                                         kVirtualHost, g_rootDir.c_str(),
                                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
-                                    if (FAILED(mhr)) {
-                                        Log("目录映射失败: 0x%08X", static_cast<unsigned>(mhr));
-                                    } else {
-                                        Log("已映射: https://%ls/  ->  %ls", kVirtualHost, g_rootDir.c_str());
-                                    }
+                                    if (FAILED(mhr)) Log("目录映射失败: 0x%08X", static_cast<unsigned>(mhr));
+                                    else Log("已映射: https://%ls/  ->  %ls", kVirtualHost, g_rootDir.c_str());
                                 }
                             }
 
@@ -1330,29 +1330,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR lpCmdLine, int) {
         g_startUrl = opt.url;
         Log("加载远程地址，未挂载本地目录");
     } else {
-        // 目录探测顺序：--root= > --site= 的 src\<站> > src\csTimer > web\ > 旧布局
-        std::wstring root = opt.root;
-        if (root.empty() && !opt.site.empty())
-            root = g_exeDir + L"\\src\\" + opt.site;
-        if (root.empty()) {
-            std::wstring a = g_exeDir + L"\\src\\csTimer";
-            std::wstring b = g_exeDir + L"\\web";
-            std::wstring c = g_exeDir + L"\\..\\cstimer-src\\src";
-            if (fs::is_directory(a)) root = a;
-            else if (fs::is_directory(b)) root = b;
-            else if (fs::is_directory(c)) root = c;
+        // 本地模式：整个 src\ 挂到 cstimer.local 一个主机下，站点用子目录区分
+        //   /csTimer/  -> src\csTimer     /tutorial/ -> src\tutorial     /_ui/ -> 壳页
+        std::wstring srcRoot  = g_exeDir + L"\\src";
+        std::wstring siteName = opt.site.empty() ? L"csTimer" : opt.site;
+        std::wstring siteDir  = srcRoot + L"\\" + siteName;
+        std::wstring mountRoot, docDir, dbgPrefix;
+
+        if (!opt.root.empty() && fs::is_directory(opt.root)) {
+            mountRoot = opt.root; docDir = opt.root; dbgPrefix = L"";        // --root：指定目录即根
+        } else if (fs::is_directory(siteDir)) {
+            mountRoot = srcRoot; docDir = siteDir; dbgPrefix = L"\\" + siteName;  // 新布局
+            g_uiDir  = srcRoot + L"\\_ui";
+            g_tutDir = srcRoot + L"\\tutorial";
+        } else if (fs::is_directory(g_exeDir + L"\\web")) {
+            mountRoot = g_exeDir + L"\\web"; docDir = mountRoot; dbgPrefix = L"";
+        } else if (fs::is_directory(g_exeDir + L"\\..\\cstimer-src\\src")) {
+            mountRoot = g_exeDir + L"\\..\\cstimer-src\\src"; docDir = mountRoot; dbgPrefix = L"";
         }
 
-        if (!root.empty() && fs::is_directory(root)) {
-            g_rootDir = fs::absolute(root).wstring();
+        if (!mountRoot.empty()) {
+            g_rootDir = fs::absolute(mountRoot).wstring();
             std::wstring doc = opt.doc;
-            if (doc.empty()) {
-                if (fs::exists(g_rootDir + L"\\shell.html")) doc = L"shell.html";
-                else if (fs::exists(g_rootDir + L"\\index.local.html")) doc = L"index.local.html";
-                else doc = L"index.html";
+            bool hasShellUi = !g_uiDir.empty() && fs::is_directory(g_uiDir) && fs::exists(g_uiDir + L"\\shell.html");
+            if (doc.empty() && hasShellUi) {
+                g_startUrl = std::wstring(L"https://") + kVirtualHost + L"/_ui/shell.html";
+            } else {
+                if (doc.empty()) {
+                    if (fs::exists(docDir + L"\\index.local.html")) doc = L"index.local.html";
+                    else if (fs::exists(docDir + L"\\shell.html")) doc = L"shell.html";
+                    else doc = L"index.html";
+                }
+                g_startUrl = std::wstring(L"https://") + kVirtualHost + dbgPrefix + L"/" + doc;
             }
-            g_startUrl = std::wstring(L"https://") + kVirtualHost + L"/" + doc;
-            Log("本地源码目录: %ls", g_rootDir.c_str());
+            Log("映射根: %ls  站点: %ls", g_rootDir.c_str(), docDir.c_str());
         } else {
             g_startUrl = L"https://cstimer.net/src/";
             Log("未找到本地源码目录，改用线上源码版");

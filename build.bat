@@ -52,15 +52,13 @@ if exist "%BASE%" (
   echo [sync] upstream 补齐漏缺文件 -^> src\csTimer
 )
 
-rem ---- deploy shell.html into runtime root (tabs + split view) ----
-if exist "%RUNROOT%" (
-  copy /y app\shell.html "%RUNROOT%\shell.html" >nul
-  echo [deploy] shell.html    -^> %RUNROOT%\shell.html
-  copy /y app\settings.html "%RUNROOT%\settings.html" >nul
-  echo [deploy] settings.html -^> %RUNROOT%\settings.html
-  copy /y app\ball.html "%RUNROOT%\ball.html" >nul
-  echo [deploy] ball.html     -^> %RUNROOT%\ball.html
-)
+rem ---- 壳页部署：app\ui -> src\_ui，运行时通过 /_ui/ 访问（同源共享 localStorage）----
+set "UIDST=%~dp0src\_ui"
+if not exist "%UIDST%" mkdir "%UIDST%"
+copy /y app\ui\shell.html "%UIDST%\shell.html" >nul
+copy /y app\ui\settings.html "%UIDST%\settings.html" >nul
+copy /y app\ui\ball.html "%UIDST%\ball.html" >nul
+echo [deploy] shell UI -^> src\_ui
 
 echo.
 echo [OK] %~dp0csTimerShell.exe

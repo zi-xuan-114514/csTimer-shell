@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLL 算法 · 本地离线版</title>
+<style>
+:root{--fg:#1c1f24;--dim:#6b7280;--bg:#fff;--soft:#f7f7f8;--line:#e7e7ea;--acc:#7a5cff;--accbg:#f1eefc;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);
+     font:16px/1.78 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+a{color:inherit;text-decoration:none}
+.topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px;
+        height:58px;padding:0 22px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:.2px}
+.brand i{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;
+         background:linear-gradient(135deg,#ffd54a,#7a5cff);color:#fff;font-style:normal;font-size:13px}
+.topnav{display:flex;gap:20px;font-size:14px;color:#3d4148;flex-wrap:wrap}
+.topnav a{padding:4px 2px;border-bottom:2px solid transparent}
+.topnav a.on,.topnav a:hover{border-color:var(--acc);color:#111}
+.topbar .spacer{flex:1}
+.topbar .tag{font-size:12px;color:#8a8f99;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--soft);white-space:nowrap}
+.layout{display:flex;align-items:flex-start}
+.side{position:sticky;top:58px;flex:0 0 262px;width:262px;height:calc(100vh - 58px);
+      overflow:auto;border-right:1px solid var(--line);padding:14px 10px 60px;background:var(--soft);font-size:14px}
+.side::-webkit-scrollbar{width:8px}.side::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:4px}
+.side details{margin:2px 0}
+.side summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
+              padding:8px 10px;border-radius:8px;color:#33373d;font-weight:500}
+.side summary::-webkit-details-marker{display:none}
+.side summary:hover{background:#efeff2}
+.side summary .ar{color:#9aa0aa;font-size:12px;transition:transform .15s}
+.side details[open] summary .ar{transform:rotate(90deg)}
+.side .leaf{display:block;margin:2px 0 2px 14px;padding:7px 10px;border-radius:8px;color:#4b505a;font-size:13.5px}
+.side .leaf:hover{background:#efeff2;color:#111}
+.side .leaf.cur{background:var(--accbg);color:#111;font-weight:600}
+.side .muted{color:#b0b4bd;cursor:default;display:block;margin:2px 0 2px 14px;padding:7px 10px;font-size:13.5px}
+.side .grp{font-weight:600;color:#33373d}
+main{flex:1 1 auto;min-width:0;padding:26px 30px 90px;max-width:900px;margin:0 auto}
+.toc{position:sticky;top:58px;flex:0 0 232px;width:232px;height:calc(100vh - 58px);overflow:auto;
+     padding:16px 8px 60px 16px;border-left:1px solid var(--line);font-size:13px}
+.toc::-webkit-scrollbar{width:8px}.toc::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:4px}
+.toc .t-hd{font-weight:600;color:#33373d;font-size:13px;margin:0 0 8px 6px}
+.toc a{display:block;padding:5px 8px;border-radius:6px;color:#555a63;line-height:1.5}
+.toc a:hover{background:#f3f3f6;color:#111}
+.toc a.h3{margin-left:12px;font-size:12.5px;color:#71767f}
+.toc a.cur{background:var(--accbg);color:#111}
+h1{font-size:30px;margin:0 0 8px;letter-spacing:.3px}
+h2{font-size:21px;margin:40px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:24px 0 10px;color:#2b3037}
+h4{font-size:15px;margin:20px 0 8px;color:#33373d;background:var(--soft);border-left:3px solid var(--acc);
+   padding:6px 10px;border-radius:0 6px 6px 0}
+p{margin:12px 0}
+ul,ol{margin:12px 0 12px 1.4em;padding:0}
+li{margin:6px 0}
+strong{color:#111}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:15px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:middle}
+th{background:var(--soft);font-weight:600}
+tbody tr:nth-child(even){background:#fcfcfd}
+img{max-width:100%;border-radius:12px;display:block;margin:18px auto}
+code{background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-family:Consolas,monospace;font-size:14px}
+.demo{background:var(--soft);border:1px dashed #d9d9e0;border-radius:10px;
+      padding:10px 14px;color:var(--dim);font-size:13px;margin:12px 0;text-align:center}
+.note{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);
+      color:var(--dim);font-size:13px;line-height:1.8}
+.p3d{margin:18px 0 30px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.p3d-hd{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);background:var(--soft);font-weight:600;font-size:15px}
+.p3d-hd small{font-weight:400;color:#8a8577;font-size:12px}
+.p3d-body{display:flex;gap:16px;padding:16px;flex-wrap:wrap}
+.p3d-stage{width:250px;height:250px;flex:0 0 250px;border-radius:10px;background:#fbfaf7;border:1px solid var(--line)}
+.p3d-ctrl{flex:1 1 240px;min-width:230px;display:flex;flex-direction:column;gap:9px}
+.p3d-ctrl input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:14px/1.4 Consolas,monospace;background:#fbfaf7;color:#1c1f24}
+.p3d-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.p3d-row button{padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1c1f24;font-size:14px;cursor:pointer}
+.p3d-row button:hover{background:var(--soft)}
+.p3d-row button.primary{background:#5b46d6;border-color:#5b46d6;color:#fff}
+.p3d-tip{color:#8a8577;font-size:12px;line-height:1.7}
+.alg-play-btn{margin-left:6px;border:1px solid #e0ddd4;background:#fff;border-radius:6px;width:22px;height:20px;line-height:1;font-size:11px;color:#8a8577;cursor:pointer;vertical-align:middle;padding:0}
+.alg-play-btn:hover{background:#5b46d6;color:#fff;border-color:#5b46d6}
+.case3d{width:300px;height:272px;margin:14px auto;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.case3d:empty::before{content:"滚动到这里自动加载 3D…";display:flex;align-items:center;justify-content:center;height:100%;color:#b0b4bd;font-size:13px}
+@media (max-width:1200px){.side{flex:0 0 218px;width:218px}.toc{flex:0 0 194px;width:194px;font-size:12px}main{padding:22px 20px 80px}}
+@media (max-width:1040px){.toc{display:none}}
+@media (max-width:980px){.side{display:none}main{padding:20px 18px 80px}}
+
+/* ---------- 深色主题：跟随系统 / 由 exe 设置页切换 ---------- */
+@media (prefers-color-scheme: dark){
+  :root{--fg:#e7eaf0;--dim:#9aa1ad;--bg:#14161b;--soft:#1b1e25;--line:#2a2f3a;--acc:#9d8bff;--accbg:#272239;}
+  body{background:var(--bg);color:var(--fg)}
+  .topbar{background:#14161b;border-bottom-color:var(--line)}
+  .topnav{color:#b8bfcc}
+  .topnav a.on,.topnav a:hover{color:#fff}
+  .topbar .tag{color:#9aa1ad}
+  .side{background:var(--soft)}
+  .side::-webkit-scrollbar-thumb,.toc::-webkit-scrollbar-thumb{background:#333a48}
+  .side summary{color:#ccd2dd}
+  .side summary .ar{color:#7d8593}
+  .side summary:hover,.side .leaf:hover{background:#23272f;color:#fff}
+  .side .leaf.cur{background:var(--accbg);color:#e7eaf0}
+  .side .grp{color:#ccd2dd}
+  .toc .t-hd{color:#ccd2dd}
+  .toc a:hover{background:#242833;color:#fff}
+  .toc a.cur{background:var(--accbg);color:#e7eaf0}
+  h4{color:#d6dbe4;background:#1c2029}
+  strong{color:#fff}
+  tbody tr:nth-child(even){background:#191c23}
+  .p3d{background:#181b21}
+  .p3d-stage{background:#101318}
+  .p3d-ctrl input{background:#101318;color:#e7eaf0}
+  .p3d-row button{background:#22262f;color:#e7eaf0;border-color:#2f3542}
+  .p3d-row button:hover{background:#2b303a}
+  .p3d-tip{color:#9aa1ad}
+  .alg-play-btn{background:#22262f;border-color:#2f3542;color:#9aa1ad}
+  .case3d{background:#101318}
+  .case3d:empty::before{color:#6b7382}
+}
+</style></head>
+<body>
+<div class="topbar">
+  <a class="brand" href="cfop.html"><i>Z</i>ZeroPlay 魔方教程</a>
+  <nav class="topnav"><a href="cfop.html">CFOP 方法概述</a>
+<a href="f2l.html">F2L：前两层</a>
+<a href="oll.html">OLL 公式</a>
+<a href="pll.html" class="on">PLL 算法</a>
+<a href="finger-tricks.html">手指技巧</a>
+<a href="speed-tips.html">速拧技巧</a></nav>
+  <span class="spacer"></span>
+  <span class="tag">本地离线 · 无外链</span>
+</div>
+<div class="layout">
+<aside class="side">
+<details><summary><span>法律</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+<details><summary><span>游戏</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+<details open><summary><span class="grp">Rubik’s Cube</span><span class="ar">›</span></summary>
+  <details><summary><span>Beginner Tutorials</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+  <details open><summary><span>Advanced 3x3</span><span class="ar">›</span></summary>
+  <a class="leaf" href="cfop.html">CFOP 方法概述</a>
+<a class="leaf" href="f2l.html">F2L：前两层</a>
+<a class="leaf" href="oll.html">OLL 公式</a>
+<a class="leaf cur" href="pll.html">PLL 算法</a>
+  </details>
+  <details open><summary><span>Technique &amp; Speed</span><span class="ar">›</span></summary>
+  <a class="leaf" href="finger-tricks.html">手指技巧</a>
+<a class="leaf" href="speed-tips.html">速拧技巧</a>
+  </details>
+  <details><summary><span>Advanced Puzzles</span><span class="ar">›</span></summary><span class="muted">原站内容，未镜像</span></details>
+</details>
+</aside>
+<main>
+
+
+<div class="theme-doc-markdown markdown"><img src="tutorial-assets/i04.jpg" alt="" class="tutorial-banner" style="width:100%;border-radius:12px;margin-bottom:1.5rem">
+<header><h1>PLL算法</h1></header>
+<p><strong>PLL（最后层排列）<strong>是CFOP方法的最后一步。在OLL将顶面所有贴纸朝向正确后，PLL将各块重新排列到正确位置。共有</strong>21种PLL情况</strong>。</p>
+<p>如果你是初学者，请从<strong>2-Look PLL</strong>开始——一种简化方法，只需<strong>6个算法</strong>而非全部21个。</p>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="2-look-pll">2-Look PLL</h2>
+<p>2-Look PLL将排列步骤分为两个较小的步骤：</p>
+<ol>
+<li><strong>排列角块</strong> -- 将4个角块放到正确位置（2种情况）</li>
+<li><strong>排列棱块</strong> -- 将4个棱块放到正确位置（4种情况）</li>
+</ol>
+<p>这意味着你只需要学习<strong>6个算法</strong>。</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="第1步排列角块">第1步：排列角块</h3>
+<p>观察顶层角块。检查是否有<strong>相邻角块对</strong>属于同一面（匹配的&quot;车灯&quot;）。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="相邻角块交换">相邻角块交换</h4>
+<p>一对相邻角块已经正确。将已解决的对放在<strong>后面</strong>并执行：</p>
+<p><strong>算法：<span class="alg" data-alg="R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;">R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;</span></strong></p>
+<p>这是<strong>T-Perm</strong> -- 它交换两个前角块（和两个棱块，我们将在第2步修复）。</p>
+<div class="case3d" data-alg="R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;" data-inv="F R U&#x27; R&#x27; U R U R2 F&#x27; R U R U&#x27; R&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="对角角块交换">对角角块交换</h4>
+<p>没有相邻角块匹配。使用<strong>Y-Perm</strong>对角交换角块：</p>
+<p><strong>算法：<span class="alg" data-alg="F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;">F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;</span></strong></p>
+<div class="case3d" data-alg="F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;" data-inv="F R&#x27; F&#x27; R U R U&#x27; R&#x27; F R U&#x27; R&#x27; U R U R&#x27; F&#x27;"></div>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="第2步排列棱块">第2步：排列棱块</h3>
+<p>所有角块现在已解决。观察棱块并确定哪些需要循环。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ua-perm3棱块顺时针循环">Ua Perm（3棱块顺时针循环）</h4>
+<p>三个棱块需要顺时针循环。将已解决的棱块放在<strong>后面</strong>。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M U2 M&#x27; U M2">M2 U M U2 M&#x27; U M2</span></strong></p>
+<div class="case3d" data-alg="M2 U M U2 M&#x27; U M2" data-inv="M2 U&#x27; M U2 M&#x27; U&#x27; M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ub-perm3棱块逆时针循环">Ub Perm（3棱块逆时针循环）</h4>
+<p>三个棱块需要逆时针循环。将已解决的棱块放在<strong>后面</strong>。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U&#x27; M U2 M&#x27; U&#x27; M2">M2 U&#x27; M U2 M&#x27; U&#x27; M2</span></strong></p>
+<div class="case3d" data-alg="M2 U&#x27; M U2 M&#x27; U&#x27; M2" data-inv="M2 U M U2 M&#x27; U M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="h-perm交换对面棱块对">H Perm（交换对面棱块对）</h4>
+<p>两对对面棱块需要交换。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M2 U2 M2 U M2">M2 U M2 U2 M2 U M2</span></strong></p>
+<div class="case3d" data-alg="M2 U M2 U2 M2 U M2" data-inv="M2 U&#x27; M2 U2 M2 U&#x27; M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="z-perm交换相邻棱块对">Z Perm（交换相邻棱块对）</h4>
+<p>两对相邻棱块需要交换。将两对棱块分别放在前/右和后/左位置。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M2 U M&#x27; U2 M2 U2 M&#x27;">M2 U M2 U M&#x27; U2 M2 U2 M&#x27;</span></strong></p>
+<div class="case3d" data-alg="M2 U M2 U M&#x27; U2 M2 U2 M&#x27;" data-inv="M U2 M2 U2 M U&#x27; M2 U&#x27; M2"></div>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="完整pll----全部21种情况">完整PLL -- 全部21种情况</h2>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="仅棱块4种情况">仅棱块（4种情况）</h3>
+<p>这些PLL只移动棱块；角块已经解决。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ua-perm">Ua Perm</h4>
+<p>棱块顺时针循环。已解决的棱块在后面。</p>
+<p><strong>识别：</strong> 从后面可以看到一个已解决的条（棱块+两个角块）。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M U2 M&#x27; U M2">M2 U M U2 M&#x27; U M2</span></strong></p>
+<div class="case3d" data-alg="M2 U M U2 M&#x27; U M2" data-inv="M2 U&#x27; M U2 M&#x27; U&#x27; M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ub-perm">Ub Perm</h4>
+<p>棱块逆时针循环。已解决的棱块在后面。</p>
+<p><strong>识别：</strong> 从后面可以看到一个已解决的条；棱块颜色与Ua相反方向循环。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U&#x27; M U2 M&#x27; U&#x27; M2">M2 U&#x27; M U2 M&#x27; U&#x27; M2</span></strong></p>
+<div class="case3d" data-alg="M2 U&#x27; M U2 M&#x27; U&#x27; M2" data-inv="M2 U M U2 M&#x27; U M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="h-perm">H Perm</h4>
+<p>两对对面棱块交换。</p>
+<p><strong>识别：</strong> 每面的中心棱块位置有对面的颜色。四面都呈棋盘格图案。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M2 U2 M2 U M2">M2 U M2 U2 M2 U M2</span></strong></p>
+<div class="case3d" data-alg="M2 U M2 U2 M2 U M2" data-inv="M2 U&#x27; M2 U2 M2 U&#x27; M2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="z-perm">Z Perm</h4>
+<p>两对相邻棱块交换。</p>
+<p><strong>识别：</strong> 两个相邻面各自在棱块位置有对方的颜色。没有一面完全解决。</p>
+<p><strong>算法：<span class="alg" data-alg="M2 U M2 U M&#x27; U2 M2 U2 M&#x27;">M2 U M2 U M&#x27; U2 M2 U2 M&#x27;</span></strong></p>
+<div class="case3d" data-alg="M2 U M2 U M&#x27; U2 M2 U2 M&#x27;" data-inv="M U2 M2 U2 M U&#x27; M2 U&#x27; M2"></div>
+<hr>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="仅角块3种情况">仅角块（3种情况）</h3>
+<p>这些PLL只移动角块；棱块已经解决。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="aa-perm">Aa Perm</h4>
+<p>三个角块循环。左侧有&quot;车灯&quot;。</p>
+<p><strong>识别：</strong> 一侧有&quot;车灯&quot;，条（3个匹配贴纸）在对面。</p>
+<p><strong>算法：<span class="alg" data-alg="x R&#x27; U R&#x27; D2 R U&#x27; R&#x27; D2 R2 x&#x27;">x R&#x27; U R&#x27; D2 R U&#x27; R&#x27; D2 R2 x&#x27;</span></strong></p>
+<div class="case3d" data-alg="x R&#x27; U R&#x27; D2 R U&#x27; R&#x27; D2 R2 x&#x27;" data-inv="x R2 D2 R U R&#x27; D2 R U&#x27; R x&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ab-perm">Ab Perm</h4>
+<p>三个角块循环（与Aa相反方向）。右侧有&quot;车灯&quot;。</p>
+<p><strong>识别：</strong> Aa的镜像——&quot;车灯&quot;在对面。</p>
+<p><strong>算法：<span class="alg" data-alg="x R2 D2 R U R&#x27; D2 R U&#x27; R x&#x27;">x R2 D2 R U R&#x27; D2 R U&#x27; R x&#x27;</span></strong></p>
+<div class="case3d" data-alg="x R2 D2 R U R&#x27; D2 R U&#x27; R x&#x27;" data-inv="x R&#x27; U R&#x27; D2 R U&#x27; R&#x27; D2 R2 x&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="e-perm">E Perm</h4>
+<p>两对对角角块交换。棱块不移动。</p>
+<p><strong>识别：</strong> 任何一面都没有&quot;车灯&quot;。每面有两种不同的角块颜色。</p>
+<p><strong>算法：<span class="alg" data-alg="x&#x27; R U&#x27; R&#x27; D R U R&#x27; D&#x27; R U R&#x27; D R U&#x27; R&#x27; D&#x27; x">x&#x27; R U&#x27; R&#x27; D R U R&#x27; D&#x27; R U R&#x27; D R U&#x27; R&#x27; D&#x27; x</span></strong></p>
+<div class="case3d" data-alg="x&#x27; R U&#x27; R&#x27; D R U R&#x27; D&#x27; R U R&#x27; D R U&#x27; R&#x27; D&#x27; x" data-inv="x&#x27; D R U R&#x27; D&#x27; R U&#x27; R&#x27; D R U&#x27; R&#x27; D&#x27; R U R&#x27; x"></div>
+<hr>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="相邻角块交换6种情况">相邻角块交换（6种情况）</h3>
+<p>这些PLL交换一对相邻角块以及棱块排列。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="t-perm">T Perm</h4>
+<p><strong>识别：</strong> 前后有&quot;车灯&quot;。没有&quot;车灯&quot;的两面颜色互换。</p>
+<p><strong>算法：<span class="alg" data-alg="R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;">R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;</span></strong></p>
+<div class="case3d" data-alg="R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27;" data-inv="F R U&#x27; R&#x27; U R U R2 F&#x27; R U R U&#x27; R&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="f-perm">F Perm</h4>
+<p><strong>识别：</strong> 只有一面（前面）有&quot;车灯&quot;。其他三面没有匹配的对。</p>
+<p><strong>算法：<span class="alg" data-alg="R&#x27; U&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; U R">R&#x27; U&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; U R</span></strong></p>
+<div class="case3d" data-alg="R&#x27; U&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U&#x27; R U R&#x27; U R" data-inv="R&#x27; U&#x27; R U&#x27; R&#x27; U R U R2 F&#x27; R U R U&#x27; R&#x27; F U R"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ja-perm">Ja Perm</h4>
+<p><strong>识别：</strong> 左侧有一个已解决的1x1x3块。右侧的相邻块已交换。</p>
+<p><strong>算法：<span class="alg" data-alg="x R2 F R F&#x27; R U2 r&#x27; U r U2 x&#x27;">x R2 F R F&#x27; R U2 r&#x27; U r U2 x&#x27;</span></strong></p>
+<div class="case3d" data-alg="x R2 F R F&#x27; R U2 r&#x27; U r U2 x&#x27;" data-inv="x U2 r&#x27; U&#x27; r U2 R&#x27; F R&#x27; F&#x27; R2 x&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="jb-perm">Jb Perm</h4>
+<p><strong>识别：</strong> 右侧有一个已解决的1x1x3块。Ja的镜像。</p>
+<p><strong>算法：<span class="alg" data-alg="R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27;">R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27;</span></strong></p>
+<div class="case3d" data-alg="R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27;" data-inv="R U R2 F&#x27; R U R U&#x27; R&#x27; F R U&#x27; R&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ra-perm">Ra Perm</h4>
+<p><strong>识别：</strong> 前面有&quot;车灯&quot;。右侧相邻角块和棱块交换。</p>
+<p><strong>算法：<span class="alg" data-alg="R U&#x27; R&#x27; U&#x27; R U R D R&#x27; U&#x27; R D&#x27; R&#x27; U2 R&#x27;">R U&#x27; R&#x27; U&#x27; R U R D R&#x27; U&#x27; R D&#x27; R&#x27; U2 R&#x27;</span></strong></p>
+<div class="case3d" data-alg="R U&#x27; R&#x27; U&#x27; R U R D R&#x27; U&#x27; R D&#x27; R&#x27; U2 R&#x27;" data-inv="R U2 R D R&#x27; U R D&#x27; R&#x27; U&#x27; R&#x27; U R U R&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="rb-perm">Rb Perm</h4>
+<p><strong>识别：</strong> 后面有&quot;车灯&quot;。Ra的镜像。</p>
+<p><strong>算法：<span class="alg" data-alg="R&#x27; U2 R U2 R&#x27; F R U R&#x27; U&#x27; R&#x27; F&#x27; R2">R&#x27; U2 R U2 R&#x27; F R U R&#x27; U&#x27; R&#x27; F&#x27; R2</span></strong></p>
+<div class="case3d" data-alg="R&#x27; U2 R U2 R&#x27; F R U R&#x27; U&#x27; R&#x27; F&#x27; R2" data-inv="R2 F R U R U&#x27; R&#x27; F&#x27; R U2 R&#x27; U2 R"></div>
+<hr>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="对角角块交换4种情况">对角角块交换（4种情况）</h3>
+<p>这些PLL交换两个对角的角块。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="v-perm">V Perm</h4>
+<p><strong>识别：</strong> 任何一面都没有&quot;车灯&quot;。一面有双色图案，其中棱块与一个角块匹配。</p>
+<p><strong>算法：<span class="alg" data-alg="R&#x27; U R&#x27; U&#x27; y R&#x27; F&#x27; R2 U&#x27; R&#x27; U R&#x27; F R F">R&#x27; U R&#x27; U&#x27; y R&#x27; F&#x27; R2 U&#x27; R&#x27; U R&#x27; F R F</span></strong></p>
+<div class="case3d" data-alg="R&#x27; U R&#x27; U&#x27; y R&#x27; F&#x27; R2 U&#x27; R&#x27; U R&#x27; F R F" data-inv="F&#x27; R&#x27; F&#x27; R U&#x27; R U R2 F R y&#x27; U R U&#x27; R"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="y-perm">Y Perm</h4>
+<p><strong>识别：</strong> 没有&quot;车灯&quot;。一面有两个匹配的角块，但它们之间的棱块是错误的。</p>
+<p><strong>算法：<span class="alg" data-alg="F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;">F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;</span></strong></p>
+<div class="case3d" data-alg="F R U&#x27; R&#x27; U&#x27; R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R F&#x27;" data-inv="F R&#x27; F&#x27; R U R U&#x27; R&#x27; F R U&#x27; R&#x27; U R U R&#x27; F&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="na-perm">Na Perm</h4>
+<p><strong>识别：</strong> 两个对面完全解决（各有一个已解决的条），但另外两面的块完全交换。</p>
+<p><strong>算法：<span class="alg" data-alg="R U R&#x27; U R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U2 R U&#x27; R&#x27;">R U R&#x27; U R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U2 R U&#x27; R&#x27;</span></strong></p>
+<div class="case3d" data-alg="R U R&#x27; U R U R&#x27; F&#x27; R U R&#x27; U&#x27; R&#x27; F R2 U&#x27; R&#x27; U2 R U&#x27; R&#x27;" data-inv="R U R&#x27; U2 R U R2 F&#x27; R U R U&#x27; R&#x27; F R U&#x27; R&#x27; U&#x27; R U&#x27; R&#x27;"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="nb-perm">Nb Perm</h4>
+<p><strong>识别：</strong> Na的镜像。两个对面的条但交换方式不同。</p>
+<p><strong>算法：<span class="alg" data-alg="R&#x27; U R U&#x27; R&#x27; F&#x27; U&#x27; F R U R&#x27; F R&#x27; F&#x27; R U&#x27; R">R&#x27; U R U&#x27; R&#x27; F&#x27; U&#x27; F R U R&#x27; F R&#x27; F&#x27; R U&#x27; R</span></strong></p>
+<div class="case3d" data-alg="R&#x27; U R U&#x27; R&#x27; F&#x27; U&#x27; F R U R&#x27; F R&#x27; F&#x27; R U&#x27; R" data-inv="R&#x27; U R&#x27; F R F&#x27; R U&#x27; R&#x27; F&#x27; U F R U R&#x27; U&#x27; R"></div>
+<hr>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="g-perms4种情况">G Perms（4种情况）</h3>
+<p>G排列是最难识别的。它们同时移动一对相邻角块并循环三个棱块。</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="ga-perm">Ga Perm</h4>
+<p><strong>识别：</strong> 左侧有&quot;车灯&quot;。前右角块与右棱块匹配。</p>
+<p><strong>算法：<span class="alg" data-alg="R2 U R&#x27; U R&#x27; U&#x27; R U&#x27; R2 U&#x27; D R&#x27; U R D&#x27;">R2 U R&#x27; U R&#x27; U&#x27; R U&#x27; R2 U&#x27; D R&#x27; U R D&#x27;</span></strong></p>
+<div class="case3d" data-alg="R2 U R&#x27; U R&#x27; U&#x27; R U&#x27; R2 U&#x27; D R&#x27; U R D&#x27;" data-inv="D R&#x27; U&#x27; R D&#x27; U R2 U R&#x27; U R U&#x27; R U&#x27; R2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="gb-perm">Gb Perm</h4>
+<p><strong>识别：</strong> 前面有&quot;车灯&quot;。后左角块与左棱块匹配。</p>
+<p><strong>算法：<span class="alg" data-alg="R&#x27; U&#x27; R U D&#x27; R2 U R&#x27; U R U&#x27; R U&#x27; R2 D">R&#x27; U&#x27; R U D&#x27; R2 U R&#x27; U R U&#x27; R U&#x27; R2 D</span></strong></p>
+<div class="case3d" data-alg="R&#x27; U&#x27; R U D&#x27; R2 U R&#x27; U R U&#x27; R U&#x27; R2 D" data-inv="D&#x27; R2 U R&#x27; U R&#x27; U&#x27; R U&#x27; R2 D U&#x27; R&#x27; U R"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="gc-perm">Gc Perm</h4>
+<p><strong>识别：</strong> 右侧有&quot;车灯&quot;。前左角块与左棱块匹配。</p>
+<p><strong>算法：<span class="alg" data-alg="R2 U&#x27; R U&#x27; R U R&#x27; U R2 U D&#x27; R U&#x27; R&#x27; D">R2 U&#x27; R U&#x27; R U R&#x27; U R2 U D&#x27; R U&#x27; R&#x27; D</span></strong></p>
+<div class="case3d" data-alg="R2 U&#x27; R U&#x27; R U R&#x27; U R2 U D&#x27; R U&#x27; R&#x27; D" data-inv="D&#x27; R U R&#x27; D U&#x27; R2 U&#x27; R U&#x27; R&#x27; U R&#x27; U R2"></div>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="gd-perm">Gd Perm</h4>
+<p><strong>识别：</strong> 后面有&quot;车灯&quot;。前右角块与右棱块匹配。</p>
+<p><strong>算法：<span class="alg" data-alg="R U R&#x27; U&#x27; D R2 U&#x27; R U&#x27; R&#x27; U R&#x27; U R2 D&#x27;">R U R&#x27; U&#x27; D R2 U&#x27; R U&#x27; R&#x27; U R&#x27; U R2 D&#x27;</span></strong></p>
+<div class="case3d" data-alg="R U R&#x27; U&#x27; D R2 U&#x27; R U&#x27; R&#x27; U R&#x27; U R2 D&#x27;" data-inv="D R2 U&#x27; R U&#x27; R U R&#x27; U R2 D&#x27; U R U&#x27; R&#x27;"></div>
+<hr>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="识别技巧">识别技巧</h2>
+<p>高效的PLL识别是快速解决的关键。以下是一般策略：</p>
+<ol>
+<li><strong>寻找&quot;车灯&quot;</strong> -- 一面上一对匹配的角块。这能立即缩小情况范围。</li>
+<li><strong>数已解决的条</strong> -- 条是一排三个匹配的贴纸（角块-棱块-角块）。条指示特定的PLL。</li>
+<li><strong>检查两面</strong> -- 看前面和右面通常足以识别情况。</li>
+<li><strong>学习对称图案</strong> -- 许多PLL以镜像对出现（Ua/Ub、Ja/Jb、Ra/Rb、Ga-Gd）。</li>
+</ol>
+<table><thead><tr><th style="text-align:left">你看到的</th><th style="text-align:left">可能的PLL</th></tr></thead><tbody><tr><td style="text-align:left">4面有&quot;车灯&quot;</td><td style="text-align:left">H, Ua, Ub, Z</td></tr><tr><td style="text-align:left">2个对面有&quot;车灯&quot;</td><td style="text-align:left">T, F, Ja, Jb, Ra, Rb</td></tr><tr><td style="text-align:left">1面有&quot;车灯&quot;</td><td style="text-align:left">Aa, Ab, Ga, Gb, Gc, Gd</td></tr><tr><td style="text-align:left">0面有&quot;车灯&quot;</td><td style="text-align:left">E, V, Y, Na, Nb</td></tr></tbody></table>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="学习顺序">学习顺序</h2>
+<p>学习全部21种PLL的推荐顺序：</p>
+<ol>
+<li><strong>先学2-Look：</strong> T、Y（角块）+ Ua、Ub、H、Z（棱块）-- 6个算法</li>
+<li><strong>相邻交换：</strong> Ja、Jb、F、Ra、Rb -- 再加5个算法</li>
+<li><strong>仅角块：</strong> Aa、Ab、E -- 再加3个算法</li>
+<li><strong>对角交换：</strong> V、Na、Nb -- 再加3个算法</li>
+<li><strong>最后学G Perms：</strong> Ga、Gb、Gc、Gd -- 最后4个算法</li>
+</ol>
+<div class="theme-admonition theme-admonition-tip admonition_xJq3 alert alert--success"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 12 16"><path fill-rule="evenodd" d="M6.5 0C3.48 0 1 2.19 1 5c0 .92.55 2.25 1 3 1.34 2.25 1.78 2.78 2 4v1h5v-1c.22-1.22.66-1.75 2-4 .45-.75 1-2.08 1-3 0-2.81-2.48-5-5.5-5zm3.64 7.48c-.25.44-.47.8-.67 1.11-.86 1.41-1.25 2.06-1.45 3.23-.02.05-.02.11-.02.17H5c0-.06 0-.13-.02-.17-.2-1.17-.59-1.83-1.45-3.23-.2-.31-.42-.67-.67-1.11C2.44 6.78 2 5.65 2 5c0-2.2 2.02-4 4.5-4 1.22 0 2.36.42 3.22 1.19C10.55 2.94 11 3.94 11 5c0 .66-.44 1.78-.86 2.48zM4 14h5c-.23 1.14-1.3 2-2.5 2s-2.27-.86-2.5-2z"></path></svg></span>提示</div><div class="admonitionContent_BuS1"><p>通过打乱、解到PLL、然后遮住魔方尝试从记忆中识别情况来练习识别。速度来自即时识别，而不仅仅是快速的手法。</p></div></div></div>
+<div class="note">本地离线副本 · 内容来自 <a href="https://zeroplay.io/zh-Hans/docs/rubik/tutorials/pll" target="_blank">zeroplay.io 魔方教程</a>，仅供个人学习使用；原站内容版权归 ZeroPlay 所有，请勿再分发。</div>
+</main>
+<aside class="toc"><div class="t-hd">本页总览</div>
+<a class="h2" href="#2-look-pll">2-Look PLL</a>
+<a class="h3" href="#第1步排列角块">第1步：排列角块</a>
+<a class="h3" href="#第2步排列棱块">第2步：排列棱块</a>
+<a class="h2" href="#完整pll----全部21种情况">完整PLL -- 全部21种情况</a>
+<a class="h3" href="#仅棱块4种情况">仅棱块（4种情况）</a>
+<a class="h3" href="#仅角块3种情况">仅角块（3种情况）</a>
+<a class="h3" href="#相邻角块交换6种情况">相邻角块交换（6种情况）</a>
+<a class="h3" href="#对角角块交换4种情况">对角角块交换（4种情况）</a>
+<a class="h3" href="#g-perms4种情况">G Perms（4种情况）</a>
+<a class="h2" href="#识别技巧">识别技巧</a>
+<a class="h2" href="#学习顺序">学习顺序</a>
+</aside>
+</div>
+
+<script type="module">
+import { TwistyPlayer } from './vendor/js/cubing/twisty.js';
+
+const ALG_OK = /^(?:[URFDLBMESxyzurfdlb][2']?\s*)+$/;
+
+// 案例框：滚到附近才实例化（几十个 3D 同时初始化太吃资源）
+function ensureBox(box){
+  if (box.__cp) return Promise.resolve(box.__cp);
+  const alg = (box.dataset.alg || '').trim();
+  if (!alg) return Promise.resolve(null);
+  const cp = new TwistyPlayer({
+    puzzle: '3x3x3', alg,
+    experimentalSetupAlg: box.dataset.inv || '',
+    experimentalSetupAnchor: 'start',
+    background: 'none', controlPanel: 'bottom-row',
+    hintFacelets: 'none', experimentalDragInput: 'auto'
+  });
+  cp.style.width = '100%'; cp.style.height = '100%';
+  box.textContent = ''; box.appendChild(cp); box.__cp = cp;
+  return new Promise(res => setTimeout(() => res(cp), 80));
+}
+
+// 公式后面的 ▶：找到该公式对应的案例框，直接把那段动画放出来
+function findBoxFor(el, alg){
+  let n = el.parentElement;
+  while (n){
+    let s = n.nextElementSibling;
+    while (s){
+      if (s.classList && s.classList.contains('case3d')) return s;
+      s = s.nextElementSibling;
+    }
+    n = n.parentElement;
+  }
+  return null;
+}
+
+document.querySelectorAll('[data-alg]').forEach(el => {
+  if (el.classList.contains('case3d')) return;
+  const alg = (el.getAttribute('data-alg') || '').trim();
+  if (!alg || !ALG_OK.test(alg)) return;
+  const box = findBoxFor(el, alg);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'alg-play-btn'; btn.textContent = '▶';
+  if (box){
+    btn.title = '播放 3D 演示：' + alg;
+    btn.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      ensureBox(box).then(cp => {
+        if (!cp) return;
+        cp.alg = '';
+        setTimeout(() => { cp.tempoScale = 1; cp.alg = alg; cp.play();
+                            box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+      });
+    });
+  } else {
+    btn.disabled = true; btn.title = '这一段没有对应的 3D 案例';
+  }
+  el.parentNode.insertBefore(btn, el.nextSibling);
+});
+
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting){ ensureBox(en.target); io.unobserve(en.target); }
+  });
+}, { rootMargin: '400px' });
+document.querySelectorAll('.case3d').forEach(b => io.observe(b));
+</script>
+
+<script>
+(function(){
+  var heads=[].slice.call(document.querySelectorAll('main h2[id],main h3[id]'));
+  var links={}; document.querySelectorAll('.toc a').forEach(function(a){links[a.getAttribute('href')]=a;});
+  if(!('IntersectionObserver' in window)) return;
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting){
+        document.querySelectorAll('.toc a.cur').forEach(function(x){x.classList.remove('cur');});
+        var a=links['#'+e.target.id]; if(a) a.classList.add('cur');
+      }
+    });
+  },{rootMargin:'-70px 0px -70% 0px'});
+  heads.forEach(function(h){ io.observe(h); });
+})();
+</script>
+
+</body></html>
