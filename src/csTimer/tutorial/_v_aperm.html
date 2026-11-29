@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>A-perm r 版验证</title>
+<style>body{margin:0;background:#fff;display:flex;gap:4px;padding:6px}
+.w{width:400px}.c3d{width:400px;height:300px;border:1px solid #ccc}span{font:13px/1.35 sans-serif}</style></head>
+<body>
+<div class="w"><span>① 官方 Aa（对照）<br>x R' U R' D2 R U' R' D2 R2 x'</span><div class="c3d" id="a"></div></div>
+<div class="w"><span>② 你的做法：T-perm 全 R→r<br>r U r' U' r' F r2 U' r' U' r U r' F'</span><div class="c3d" id="b"></div></div>
+<div class="w"><span>③ 官方 Ab（对照）<br>x R2 D2 R U R' D2 R U' R x'</span><div class="c3d" id="c"></div></div>
+<div class="w"><span>④ 同②但结尾加 U（看是否需要对齐）<br>r U r' U' r' F r2 U' r' U' r U r' F' U</span><div class="c3d" id="d"></div></div>
+<script type="module">
+import { TwistyPlayer } from './vendor/js/cubing/twisty.js';
+function mk(id, alg){ const p=new TwistyPlayer({puzzle:'3x3x3', alg, background:'none',
+  controlPanel:'none', hintFacelets:'none', experimentalDragInput:'auto'});
+  p.style.width='100%';p.style.height='100%';document.getElementById(id).appendChild(p); }
+mk('a', "x R' U R' D2 R U' R' D2 R2 x'");
+mk('b', "r U r' U' r' F r2 U' r' U' r U r' F'");
+mk('c', "x R2 D2 R U R' D2 R U' R x'");
+mk('d', "r U r' U' r' F r2 U' r' U' r U r' F' U");
+</script>
+</body></html>

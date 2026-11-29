@@ -43,8 +43,21 @@ if errorlevel 1 (
 
 del /q obj\*.obj 2>nul
 
-rem ---- deploy shell.html into runtime root (tabs + split view) ----
+rem ---- 合成运行目录：上游基线 -> 本站覆盖层 -> 壳控制页 ----
 set "RUNROOT=%~dp0src\csTimer"
+set "BASE=%~dp0_upstream\csTimer-src\src"
+set "SITE=%~dp0site\csTimer"
+if not exist "%RUNROOT%" mkdir "%RUNROOT%"
+if exist "%BASE%" (
+  robocopy "%BASE%" "%RUNROOT%" /MIR /NFL /NDL /NJH /NJS /R:1 /W:1 >nul
+  echo [sync] upstream   -^> src\csTimer
+)
+if exist "%SITE%" (
+  robocopy "%SITE%" "%RUNROOT%" /E /NFL /NDL /NJH /NJS /R:1 /W:1 >nul
+  echo [sync] site overlay -^> src\csTimer
+)
+
+rem ---- deploy shell.html into runtime root (tabs + split view) ----
 if exist "%RUNROOT%" (
   copy /y app\shell.html "%RUNROOT%\shell.html" >nul
   echo [deploy] shell.html    -^> %RUNROOT%\shell.html
