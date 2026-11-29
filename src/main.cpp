@@ -741,18 +741,46 @@ static void SetBallOpen(HWND hwnd, bool open) {
     BallRedraw(hwnd);
 }
 
+// 球的定位基准：仅本窗 = 主窗客户区；全局 = 屏幕工作区（扣掉任务栏）
+static void BallBaseRect(RECT& base) {
+    if (g_ballGlobal) {
+        MONITORINFO mi{};
+        HMONITOR mon = MonitorFromWindow(g_ball ? g_ball : g_hwnd, MONITOR_DEFAULTTONEAREST);
+        if (mon && GetMonitorInfoW(mon, &mi)) { base = mi.rcWork; return; }
+        RECT wa{ 0, 0, 1920, 1080 };
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        base = wa;
+        return;
+    }
+    RECT rc{};
+    base = RECT{ 0, 0, 0, 0 };
+    if (!g_hwnd || !GetClientRect(g_hwnd, &rc)) return;
+    POINT tl{ 0, 0 }, br{ rc.right, rc.bottom };
+    ClientToScreen(g_hwnd, &tl);
+    ClientToScreen(g_hwnd, &br);
+    base.left = tl.x; base.top = tl.y; base.right = br.x; base.bottom = br.y;
+}
+
+// 全局模式必须置顶，否则切到别的程序就被盖住，“全局”等于没开
+static void ApplyBallTopmost() {
+    if (!g_ball) return;
+    SetWindowPos(g_ball, g_ballGlobal ? HWND_TOPMOST : HWND_NOTOPMOST,
+                 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
 static void BallReposition() {
     if (!g_ball || !g_hwnd) return;
-    RECT rc{};
-    if (!GetClientRect(g_hwnd, &rc)) return;
+    RECT base{};
+    BallBaseRect(base);
 
     int w = g_ballOpen ? kBallBigW : g_ballSmall;
     int h = g_ballOpen ? kBallBigH : g_ballSmall;
 
-    // 右下角相对主窗的偏移（拖过就是用户自己的位置），并夹在客户区内
+    // 右下角相对基准的偏移（拖过就是用户自己的位置），并夹在基准矩形内
     int ox = g_ballOffX, oy = g_ballOffY;
-    int minOx = -(rc.right - w - 8);
-    int minOy = -(rc.bottom - h - 8);
+    int minOx = -(base.right - base.left - w - 8);
+    int minOy = -(base.bottom - base.top - h - 8);
     if (minOx > -8) minOx = -8;
     if (minOy > -8) minOy = -8;
     if (ox > -8) ox = -8;
@@ -760,8 +788,7 @@ static void BallReposition() {
     if (ox < minOx) ox = minOx;
     if (oy < minOy) oy = minOy;
 
-    POINT p{ rc.right + ox - w, rc.bottom + oy - h };
-    ClientToScreen(g_hwnd, &p);
+    POINT p{ base.right + ox - w, base.bottom + oy - h };
     SetWindowPos(g_ball, HWND_TOP, p.x, p.y, w, h,
                  SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
@@ -769,6 +796,7 @@ static void BallReposition() {
 static void SetBallScope(bool global) {
     if (g_ballGlobal == global) return;
     g_ballGlobal = global;
+    ApplyBallTopmost();
     ApplyBallState();
     SaveState(g_hwnd, g_topmost);
     NotifyConfig();
@@ -813,12 +841,10 @@ static LRESULT CALLBACK BallWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_dragMoved) {
                 RECT wr;
                 GetWindowRect(hwnd, &wr);
-                RECT cr;
-                GetClientRect(g_hwnd, &cr);
-                POINT p{ cr.right, cr.bottom };
-                ClientToScreen(g_hwnd, &p);
-                g_ballOffX = wr.right - p.x;
-                g_ballOffY = wr.bottom - p.y;
+                RECT base{};
+                BallBaseRect(base);
+                g_ballOffX = wr.right - base.right;
+                g_ballOffY = wr.bottom - base.bottom;
                 BallReposition();                 // 顺便夹回窗口内
                 BallRedraw(hwnd);
                 NotifyBallPos();                  // 让页面记住位置
@@ -936,6 +962,8 @@ static void CreateBallWindow() {
         return;
     }
     ShowWindow(g_ball, SW_SHOWNA);
+    ApplyBallTopmost();
+    BallReposition();
     BallRedraw(g_ball);
 }
 
@@ -1053,6 +1081,7 @@ static void HandlePageMessage(const std::wstring& json) {
     if (json.find(L"\"k\":\"ballScope\"") != std::wstring::npos) {
         int v = PickInt(json, L"v", g_ballGlobal ? 1 : 0);
         g_ballGlobal = (v != 0);
+        ApplyBallTopmost();
         ApplyBallState();
         SaveState(g_hwnd, g_topmost);
         Log("悬浮球范围: %s", g_ballGlobal ? "全局" : "仅本窗口");
