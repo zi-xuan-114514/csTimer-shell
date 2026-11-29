@@ -3,3 +3,5 @@ shell.log
 obj/
 _check.png
 
+*.png
+shell.log
