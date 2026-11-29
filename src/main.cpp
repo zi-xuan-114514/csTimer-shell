@@ -57,6 +57,7 @@ static const UINT kCopyDoc = 0x435054; // WM_COPYDATA：第二个实例把 --doc
 static std::wstring g_pendingDoc;    // WebView 还没就绪时先存着要开的页面
 static void TriggerScrambleHotkey();
 static void RegisterScrambleHotkey(HWND hwnd);
+static void SyncHotkey();
 static void NotifyConfig();
 static void ApplyBallState();
 static void OpenDocTab(const std::wstring& rel);
@@ -220,9 +221,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp || g_ballGlobal) ShowWindow(g_ball, SW_SHOWNA);
             else ShowWindow(g_ball, SW_HIDE);
         }
-        // Ctrl+Space 只在 csTimer 是当前程序时占用，失活就还给系统；开关关掉时一律不占
-        if (g_hotkeyEnabled && wp) RegisterScrambleHotkey(hwnd);
-        else UnregisterHotKey(hwnd, kHotScramble);
+        // 快捷键：全局球要能跨程序用，就常驻占用；仅本窗时只在 csTimer 前台占用
+        SyncHotkey();
         return DefWindowProcW(hwnd, msg, wp, lp);
 
     case WM_GETMINMAXINFO: {
@@ -331,7 +331,7 @@ static void CreateMainWindow(const WindowState& st) {
     }
 
     // Ctrl+Space 再抽一条打乱：全局热键（输入法占着这个组合时会降级到 Ctrl+Shift+Space）
-    RegisterScrambleHotkey(g_hwnd);
+    SyncHotkey();
 }
 
 // ---------------- 悬浮打乱球（原生 GDI+ 绘制，不额外开 WebView2） ----------------
@@ -703,6 +703,13 @@ static void RegisterScrambleHotkey(HWND hwnd) {
     Log("热键注册失败 (err %lu)", GetLastError());
 }
 
+// 按当前设置同步热键：开关开 + (全局球 或 本窗在前台) = 占用；否则释放
+static void SyncHotkey() {
+    if (!g_hwnd) return;
+    if (g_hotkeyEnabled && (g_appActive || g_ballGlobal)) RegisterScrambleHotkey(g_hwnd);
+    else UnregisterHotKey(g_hwnd, kHotScramble);
+}
+
 // Ctrl+Space：按当前选中的类别直接再抽一条打乱（球收着就先展开）
 static void TriggerScrambleHotkey() {
     if (!g_ball) return;
@@ -798,6 +805,7 @@ static void SetBallScope(bool global) {
     g_ballGlobal = global;
     ApplyBallTopmost();
     ApplyBallState();
+    SyncHotkey();
     SaveState(g_hwnd, g_topmost);
     NotifyConfig();
     Log("悬浮球范围: %s", global ? "全局" : "仅本窗口");
@@ -806,8 +814,7 @@ static void SetBallScope(bool global) {
 static void SetHotkey(bool on) {
     if (g_hotkeyEnabled == on) return;
     g_hotkeyEnabled = on;
-    if (on) { if (g_appActive) RegisterScrambleHotkey(g_hwnd); }
-    else UnregisterHotKey(g_hwnd, kHotScramble);
+    SyncHotkey();
     SaveState(g_hwnd, g_topmost);
     NotifyConfig();
     BallRedraw(g_ball);
@@ -1083,6 +1090,7 @@ static void HandlePageMessage(const std::wstring& json) {
         g_ballGlobal = (v != 0);
         ApplyBallTopmost();
         ApplyBallState();
+        SyncHotkey();
         SaveState(g_hwnd, g_topmost);
         Log("悬浮球范围: %s", g_ballGlobal ? "全局" : "仅本窗口");
         return;
@@ -1090,8 +1098,7 @@ static void HandlePageMessage(const std::wstring& json) {
     if (json.find(L"\"k\":\"hotkey\"") != std::wstring::npos) {
         int on = PickInt(json, L"on", g_hotkeyEnabled ? 1 : 0);
         g_hotkeyEnabled = (on != 0);
-        if (g_hotkeyEnabled) { if (g_appActive) RegisterScrambleHotkey(g_hwnd); }
-        else UnregisterHotKey(g_hwnd, kHotScramble);
+        SyncHotkey();
         SaveState(g_hwnd, g_topmost);
         Log("快捷打乱: %s", g_hotkeyEnabled ? "on" : "off");
         return;
